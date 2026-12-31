@@ -26,9 +26,9 @@ enum SchemaV1: VersionedSchema {
         var fornitore: FornitoreSalvato?
         @Relationship(deleteRule: .cascade, inverse: \RataSalvata.elemento) var rate: [RataSalvata]
 
-        init(id: UUID, tipo: String, modificatoIl: Date) {
+        init(id: UUID, tipo: TipoElemento, modificatoIl: Date) {
             self.id = id
-            self.tipo = tipo
+            self.tipo = tipo.rawValue
             self.modificatoIl = modificatoIl
             self.rate = []
         }
@@ -54,12 +54,15 @@ enum SchemaV1: VersionedSchema {
     final class FornitoreSalvato {
         @Attribute(.unique) var id: UUID
         var nome: String
+        var modificatoIl: Date
+        /// L'ultima scelta dalla persona, da proporre per la prossima Bolletta.
         var categoria: String?
         @Relationship(deleteRule: .nullify, inverse: \ElementoSalvato.fornitore) var elementi: [ElementoSalvato]
 
-        init(id: UUID, nome: String) {
+        init(id: UUID, nome: String, modificatoIl: Date) {
             self.id = id
             self.nome = nome
+            self.modificatoIl = modificatoIl
             self.elementi = []
         }
     }
@@ -68,6 +71,11 @@ enum SchemaV1: VersionedSchema {
 enum PianoDiMigrazione: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
     static var stages: [MigrationStage] { [] }
+}
+
+/// I valori di `ElementoSalvato.tipo`.
+enum TipoElemento: String {
+    case bolletta
 }
 
 typealias ElementoSalvato = SchemaV1.ElementoSalvato

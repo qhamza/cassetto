@@ -7,11 +7,11 @@ struct BollettaTests {
     let prova = ArchivioDiProva()
 
     @Test func unaBollettaSiRitrovaDopoIlRiavvio() throws {
-        var bozza = BozzaBolletta.prova(categoria: .casa)
-        bozza.periodo = "Dicembre 2026"
-        bozza.numero = "A-17"
-        bozza.note = "Contatore nuovo"
-        let id = try prova.apri().salva(bozza)
+        var modulo = ModuloBolletta.prova(categoria: .casa)
+        modulo.periodo = "Dicembre 2026"
+        modulo.numero = "A-17"
+        modulo.note = "Contatore nuovo"
+        let id = try prova.apri().salva(modulo)
 
         let bolletta = try #require(try prova.apri().bolletta(id))
         #expect(bolletta.id == id)
@@ -30,16 +30,16 @@ struct BollettaTests {
     @Test func senzaDatiObbligatoriNonSiSalva() throws {
         let archivio = try prova.apri()
 
-        #expect(throws: BozzaNonValida(problemi: [.fornitoreMancante, .importoMancante, .scadenzaMancante])) {
-            try archivio.salva(BozzaBolletta())
+        #expect(throws: ModuloNonValido(problemi: [.fornitoreMancante, .importoMancante, .scadenzaMancante])) {
+            try archivio.salva(ModuloBolletta())
         }
-        #expect(throws: BozzaNonValida(problemi: [.fornitoreMancante])) {
+        #expect(throws: ModuloNonValido(problemi: [.fornitoreMancante])) {
             try archivio.salva(.prova("  "))
         }
-        #expect(throws: BozzaNonValida(problemi: [.importoMancante])) {
+        #expect(throws: ModuloNonValido(problemi: [.importoMancante])) {
             try archivio.salva(.prova("Energia Viva", " "))
         }
-        #expect(throws: BozzaNonValida(problemi: [.scadenzaMancante])) {
+        #expect(throws: ModuloNonValido(problemi: [.scadenzaMancante])) {
             try archivio.salva(.prova(scadenza: nil))
         }
         #expect(archivio.daPagare.gruppi.isEmpty)
@@ -62,15 +62,15 @@ struct BollettaTests {
     ])
     func unImportoIncomprensibileNonSiSalva(scritto: String) throws {
         let archivio = try prova.apri()
-        #expect(throws: BozzaNonValida(problemi: [.importoNonValido])) {
+        #expect(throws: ModuloNonValido(problemi: [.importoNonValido])) {
             try archivio.salva(.prova("Energia Viva", scritto))
         }
     }
 
-    @Test func unaBozzaDiceCheCosaCorreggere() {
-        #expect(BozzaBolletta().problemi == [.fornitoreMancante, .importoMancante, .scadenzaMancante])
-        #expect(BozzaBolletta.prova("Energia Viva", "boh").problemi == [.importoNonValido])
-        #expect(BozzaBolletta.prova().problemi.isEmpty)
+    @Test func ilModuloDiceCheCosaCorreggere() {
+        #expect(ModuloBolletta().problemi == [.fornitoreMancante, .importoMancante, .scadenzaMancante])
+        #expect(ModuloBolletta.prova("Energia Viva", "boh").problemi == [.importoNonValido])
+        #expect(ModuloBolletta.prova().problemi.isEmpty)
     }
 
     @Test func laScadenzaNonCambiaConIlFuso() throws {
@@ -80,10 +80,10 @@ struct BollettaTests {
     }
 
     @Test func iCampiFacoltativiVuotiRestanoAssenti() throws {
-        var bozza = BozzaBolletta.prova(" Energia Viva ")
-        bozza.note = "  \n"
+        var modulo = ModuloBolletta.prova(" Energia Viva ")
+        modulo.note = "  \n"
         let archivio = try prova.apri()
-        let bolletta = try #require(archivio.bolletta(try archivio.salva(bozza)))
+        let bolletta = try #require(archivio.bolletta(try archivio.salva(modulo)))
         #expect(bolletta.fornitore == "Energia Viva")
         #expect(bolletta.categoria == nil)
         #expect(bolletta.periodo == nil)

@@ -1,6 +1,6 @@
 import Foundation
 
-/// I dati di una bozza che ha superato i controlli.
+/// I dati di un modulo che ha superato i controlli.
 struct DatiBolletta {
     let fornitore: String
     let centesimi: Int
@@ -10,13 +10,13 @@ struct DatiBolletta {
     let numero: String?
     let note: String?
 
-    init(_ bozza: BozzaBolletta) throws(BozzaNonValida) {
-        var problemi: Set<BozzaNonValida.Problema> = []
+    init(_ modulo: ModuloBolletta) throws(ModuloNonValido) {
+        var problemi: Set<ModuloNonValido.Problema> = []
 
-        let fornitore = bozza.fornitore.pulito
+        let fornitore = modulo.fornitore.pulito
         if fornitore == nil { problemi.insert(.fornitoreMancante) }
 
-        let importo = bozza.importo.pulito
+        let importo = modulo.importo.pulito
         let centesimi = importo.flatMap(Self.centesimi)
         if importo == nil {
             problemi.insert(.importoMancante)
@@ -24,18 +24,18 @@ struct DatiBolletta {
             problemi.insert(.importoNonValido)
         }
 
-        if bozza.scadenza == nil { problemi.insert(.scadenzaMancante) }
+        if modulo.scadenza == nil { problemi.insert(.scadenzaMancante) }
 
-        guard let fornitore, let centesimi, let scadenza = bozza.scadenza else {
-            throw BozzaNonValida(problemi: problemi)
+        guard let fornitore, let centesimi, let scadenza = modulo.scadenza else {
+            throw ModuloNonValido(problemi: problemi)
         }
         self.fornitore = fornitore
         self.centesimi = centesimi
         self.scadenza = scadenza
-        categoria = bozza.categoria
-        periodo = bozza.periodo.pulito
-        numero = bozza.numero.pulito
-        note = bozza.note.pulito
+        categoria = modulo.categoria
+        periodo = modulo.periodo.pulito
+        numero = modulo.numero.pulito
+        note = modulo.note.pulito
     }
 
     /// Legge un importo scritto a mano, con virgola o punto. Se è ambiguo restituisce `nil`
@@ -65,9 +65,9 @@ struct DatiBolletta {
     }
 }
 
-extension BozzaBolletta {
-    /// Che cosa impedisce di salvare la bozza così com'è; vuoto se è pronta.
-    var problemi: Set<BozzaNonValida.Problema> {
+extension ModuloBolletta {
+    /// Che cosa impedisce di salvare il modulo così com'è; vuoto se è pronto.
+    var problemi: Set<ModuloNonValido.Problema> {
         do {
             _ = try DatiBolletta(self)
             return []

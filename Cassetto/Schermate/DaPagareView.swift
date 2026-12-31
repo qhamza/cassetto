@@ -14,17 +14,16 @@ struct DaPagareView: View {
                 ForEach(daPagare.gruppi) { gruppo in
                     sezione(gruppo)
                 }
+                if daPagare.gruppi.isEmpty {
+                    ContentUnavailableView(
+                        "Niente da pagare", systemImage: "checkmark.circle",
+                        description: Text("Quando arriva una bolletta, aggiungila con il pulsante +.")
+                    )
+                    .padding(.top, 80)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-        }
-        .overlay {
-            if daPagare.gruppi.isEmpty {
-                ContentUnavailableView(
-                    "Niente da pagare", systemImage: "checkmark.circle",
-                    description: Text("Quando arriva una bolletta, aggiungila con il pulsante +.")
-                )
-            }
         }
     }
 

@@ -107,7 +107,7 @@ struct RadiceView: View {
             Spacer(minLength: 8)
             Button("Annulla") { annulla(pagamento) }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color(red: 159 / 255, green: 224 / 255, blue: 236 / 255))
+                .foregroundStyle(Color.accentoSuScuro)
                 .frame(minWidth: 44, minHeight: 44)
         }
         .foregroundStyle(.white)

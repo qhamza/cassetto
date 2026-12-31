@@ -6,15 +6,15 @@ import Testing
 struct ModificaTests {
     let prova = ArchivioDiProva()
 
-    @Test func laBozzaDiUnaBollettaRiportaISuoiDati() throws {
+    @Test func ilModuloDiUnaBollettaRiportaISuoiDati() throws {
         let archivio = try prova.apri()
-        var bozza = BozzaBolletta.prova("Energia Viva", "1.234,5", categoria: .auto)
-        bozza.note = "Contatore nuovo"
-        let id = try archivio.salva(bozza)
+        var modulo = ModuloBolletta.prova("Energia Viva", "1.234,5", categoria: .auto)
+        modulo.note = "Contatore nuovo"
+        let id = try archivio.salva(modulo)
 
-        bozza.importo = "1234,50"
-        #expect(archivio.bozza(di: id) == bozza)
-        #expect(archivio.bozza(di: UUID()) == nil)
+        modulo.importo = "1234,50"
+        #expect(archivio.modulo(di: id) == modulo)
+        #expect(archivio.modulo(di: UUID()) == nil)
     }
 
     @Test func modificareConservaIdentificativiEPagamento() throws {
@@ -24,9 +24,9 @@ struct ModificaTests {
         try archivio.segnaPagata(rata.id)
 
         prova.adesso = Giorno(2027, 1, 10).istante(in: prova.calendario)
-        var bozza = BozzaBolletta.prova("Acque Nord", "10", scadenza: Giorno(2027, 2, 3))
-        bozza.periodo = "Gennaio"
-        try archivio.modifica(id, con: bozza)
+        var modulo = ModuloBolletta.prova("Acque Nord", "10", scadenza: Giorno(2027, 2, 3))
+        modulo.periodo = "Gennaio"
+        try archivio.modifica(id, con: modulo)
 
         let bolletta = try #require(try prova.apri().bolletta(id))
         #expect(bolletta.fornitore == "Acque Nord")
@@ -42,7 +42,7 @@ struct ModificaTests {
         let archivio = try prova.apri()
         let id = try archivio.salva(.prova())
         let prima = archivio.bolletta(id)
-        #expect(throws: BozzaNonValida(problemi: [.importoMancante])) {
+        #expect(throws: ModuloNonValido(problemi: [.importoMancante])) {
             try archivio.modifica(id, con: .prova("Acque Nord", ""))
         }
         #expect(archivio.bolletta(id) == prima)

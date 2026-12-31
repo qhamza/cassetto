@@ -33,7 +33,7 @@ final class Archivio {
         self.calendario = calendario
         self.adesso = adesso
         oggi = Giorno(adesso(), in: calendario)
-        try rileggi()
+        mostra(try elementi())
     }
 
     func aggiornaOggi() {
@@ -49,13 +49,13 @@ final class Archivio {
         bollette.first { $0.id == id }
     }
 
-    /// Aggiunge una nuova Bolletta. Se la bozza non supera i controlli lancia `BozzaNonValida`.
+    /// Aggiunge una nuova Bolletta. Se il modulo non supera i controlli lancia `ModuloNonValido`.
     @discardableResult
-    func salva(_ bozza: BozzaBolletta) throws -> Bolletta.ID {
-        let dati = try DatiBolletta(bozza)
+    func salva(_ modulo: ModuloBolletta) throws -> Bolletta.ID {
+        let dati = try DatiBolletta(modulo)
         let id = UUID()
         try scrivi {
-            let elemento = ElementoSalvato(id: id, tipo: "bolletta", modificatoIl: adesso())
+            let elemento = ElementoSalvato(id: id, tipo: .bolletta, modificatoIl: adesso())
             contesto.insert(elemento)
             let rata = RataSalvata(id: UUID(), centesimi: dati.centesimi, scadenza: dati.scadenza.codice)
             contesto.insert(rata)
@@ -66,15 +66,15 @@ final class Archivio {
     }
 
     /// I dati attuali di una Bolletta, pronti da correggere e ripassare a `modifica`.
-    func bozza(di id: Bolletta.ID) -> BozzaBolletta? {
-        bolletta(id).map(BozzaBolletta.init)
+    func modulo(di id: Bolletta.ID) -> ModuloBolletta? {
+        bolletta(id).map(ModuloBolletta.init)
     }
 
     /// Sostituisce i dati di una Bolletta. Identificativi e pagamento restano gli stessi.
-    func modifica(_ id: Bolletta.ID, con bozza: BozzaBolletta) throws {
-        let dati = try DatiBolletta(bozza)
+    func modifica(_ id: Bolletta.ID, con modulo: ModuloBolletta) throws {
+        let dati = try DatiBolletta(modulo)
         try scrivi {
-            guard let elemento = try elementi().first(where: { $0.id == id }), let rata = elemento.rate.first else {
+            guard let elemento = try elementi().first(where: { $0.id == id }), let rata = elemento.rate.min(by: { $0.scadenza < $1.scadenza }) else {
                 throw ElementoInesistente()
             }
             rata.centesimi = dati.centesimi
@@ -112,12 +112,14 @@ final class Archivio {
     private func applica(_ dati: DatiBolletta, a elemento: ElementoSalvato) throws {
         let precedente = elemento.fornitore
         let fornitore = try fornitore(chiamato: dati.fornitore)
-        if fornitore === precedente {
+        if fornitore === precedente, fornitore.nome != dati.fornitore {
             // Stesso Fornitore scritto in un altro modo: la persona sta correggendo il nome.
             fornitore.nome = dati.fornitore
+            fornitore.modificatoIl = adesso()
         }
         if let categoria = dati.categoria?.rawValue, categoria != elemento.categoria || fornitore !== precedente {
             fornitore.categoria = categoria
+            fornitore.modificatoIl = adesso()
         }
         elemento.fornitore = fornitore
         elemento.categoria = dati.categoria?.rawValue
@@ -129,8 +131,16 @@ final class Archivio {
     /// Il Fornitore con questo nome, creato se è la prima volta che compare.
     private func fornitore(chiamato nome: String) throws -> FornitoreSalvato {
         let noti = try contesto.fetch(FetchDescriptor<FornitoreSalvato>())
-        if let noto = noti.first(where: { $0.nome.confrontabile == nome.confrontabile }) { return noto }
-        let nuovo = FornitoreSalvato(id: UUID(), nome: nome)
+        if let noto = noti.first(where: { $0.nome.confrontabile == nome.confrontabile }) {
+            if try !elementi().contains(where: { $0.fornitore === noto }) {
+                // Nessuno lo usa più: era un nome corretto in seguito, non una scelta da ricordare.
+                noto.nome = nome
+                noto.categoria = nil
+                noto.modificatoIl = adesso()
+            }
+            return noto
+        }
+        let nuovo = FornitoreSalvato(id: UUID(), nome: nome, modificatoIl: adesso())
         contesto.insert(nuovo)
         return nuovo
     }
@@ -154,17 +164,19 @@ final class Archivio {
     private func scrivi(_ modifica: () throws -> Void) throws {
         do {
             try modifica()
+            // Si legge prima di salvare: dopo il salvataggio nulla può più fallire,
+            // e un errore significa sempre che i dati non sono cambiati.
+            let elementi = try elementi()
             try contesto.save()
+            mostra(elementi)
         } catch {
             contesto.rollback()
             throw error
         }
-        try rileggi()
     }
 
-    private func rileggi() throws {
-        let elementi = try elementi()
-        bollette = elementi.map(Bolletta.init)
+    private func mostra(_ elementi: [ElementoSalvato]) {
+        bollette = elementi.filter { $0.tipo == TipoElemento.bolletta.rawValue }.map(Bolletta.init)
 
         var visti: Set<UUID> = []
         fornitori = elementi
@@ -191,16 +203,16 @@ private extension String {
     /// Forma per confrontare i nomi senza badare a maiuscole, accenti e spazi ai bordi.
     var confrontabile: String {
         trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "it_IT"))
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .italiana)
     }
 }
 
-private extension BozzaBolletta {
+private extension ModuloBolletta {
     init(_ bolletta: Bolletta) {
         self.init(
             fornitore: bolletta.fornitore,
             importo: bolletta.rate.first?.importo.formatted(
-                .number.precision(.fractionLength(2)).grouping(.never).locale(Locale(identifier: "it_IT"))
+                .number.precision(.fractionLength(2)).grouping(.never).locale(.italiana)
             ) ?? "",
             scadenza: bolletta.rate.first?.scadenza,
             categoria: bolletta.categoria,

@@ -2,10 +2,6 @@ import Foundation
 
 // Come si scrivono in italiano i dati dell'Archivio.
 
-extension Locale {
-    static let italiana = Locale(identifier: "it_IT")
-}
-
 extension Decimal {
     var inEuro: String {
         formatted(.currency(code: "EUR").locale(.italiana))
@@ -64,7 +60,7 @@ extension Categoria {
     }
 }
 
-extension BozzaNonValida.Problema {
+extension ModuloNonValido.Problema {
     var messaggio: String {
         switch self {
         case .fornitoreMancante: "Scrivi chi chiede il pagamento."

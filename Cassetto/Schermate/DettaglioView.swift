@@ -53,32 +53,32 @@ struct DettaglioView: View {
     private func stato(_ rata: Rata) -> String {
         if let pagataIl = rata.pagataIl { return "Pagata il \(pagataIl.esteso)" }
         let scadenza = rata.scadenza.conGiornoDellaSettimana
-        return rata.scadenza < archivio.oggi ? "Scaduta \(scadenza)" : "Entro \(scadenza)"
+        return rata.scaduta(al: archivio.oggi) ? "Scaduta \(scadenza)" : "Entro \(scadenza)"
     }
 
     @ViewBuilder
     private func dati(_ bolletta: Bolletta) -> some View {
-        let voci = [
-            Voce("Categoria", bolletta.categoria?.nome),
-            Voce("Periodo", bolletta.periodo),
-            Voce("Numero", bolletta.numero),
-            Voce("Note", bolletta.note),
+        let righe = [
+            RigaDati("Categoria", bolletta.categoria?.nome),
+            RigaDati("Periodo", bolletta.periodo),
+            RigaDati("Numero", bolletta.numero),
+            RigaDati("Note", bolletta.note),
         ].compactMap(\.self)
 
-        if !voci.isEmpty {
+        if !righe.isEmpty {
             VStack(spacing: 0) {
-                ForEach(voci) { voce in
-                    if voce.id != voci.first?.id { Divider().overlay(Color.bordo) }
+                ForEach(righe) { riga in
+                    if riga.id != righe.first?.id { Divider().overlay(Color.bordo) }
                     // Affiancati se c'è posto, altrimenti uno sotto l'altro.
                     ViewThatFits(in: .horizontal) {
                         HStack {
-                            etichetta(voce.nome)
+                            etichetta(riga.nome)
                             Spacer(minLength: 16)
-                            valore(voce.valore).lineLimit(1)
+                            valore(riga.valore)
                         }
                         VStack(alignment: .leading, spacing: 4) {
-                            etichetta(voce.nome)
-                            valore(voce.valore)
+                            etichetta(riga.nome)
+                            valore(riga.valore)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -101,7 +101,7 @@ struct DettaglioView: View {
 }
 
 /// Una riga di dati; non esiste se il valore manca.
-private struct Voce: Identifiable {
+private struct RigaDati: Identifiable {
     let nome: String
     let valore: String
     var id: String { nome }

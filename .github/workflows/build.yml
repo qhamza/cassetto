@@ -43,18 +43,13 @@ jobs:
             sleep 8
             xcrun simctl io "$SIMULATOR" screenshot "build/$1.png"
           }
-          scatta screenshot daPagare
           scatta screenshot-dettaglio dettaglio
           scatta screenshot-modulo modulo
           xcrun simctl ui "$SIMULATOR" content_size accessibility-large
           scatta screenshot-testo-grande daPagare
-
-      - name: TEMPORANEO anteprime nel log
-        run: |
-          for f in build/screenshot*.png; do
-            sips -Z 1100 -s format jpeg -s formatOptions 60 "$f" --out /tmp/a.jpg >/dev/null
-            echo "ANTEPRIMA $(basename "$f") $(base64 -i /tmp/a.jpg | tr -d '\n')"
-          done
+          xcrun simctl ui "$SIMULATOR" content_size large
+          # Per ultimo: appena avviato, il simulatore mostra notifiche di sistema sopra l'app.
+          scatta screenshot daPagare
 
       - name: Crea l'IPA non firmata
         run: |

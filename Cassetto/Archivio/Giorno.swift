@@ -47,9 +47,10 @@ extension Giorno {
 }
 
 extension Calendar {
-    /// Gregoriano con il fuso del telefono, qualunque sia il calendario scelto nelle impostazioni.
+    /// Gregoriano italiano (la settimana inizia di lunedì) con il fuso del telefono.
     static var delTelefono: Calendar {
         var calendario = Calendar(identifier: .gregorian)
+        calendario.locale = .italiana
         calendario.timeZone = .autoupdatingCurrent
         return calendario
     }
@@ -61,4 +62,8 @@ extension Calendar {
         calendario.timeZone = .gmt
         return calendario
     }()
+}
+
+extension Locale {
+    static let italiana = Locale(identifier: "it_IT")
 }

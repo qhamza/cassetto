@@ -29,11 +29,11 @@ final class ArchivioDiProva {
     }
 }
 
-extension BozzaBolletta {
+extension ModuloBolletta {
     static func prova(
         _ fornitore: String = "Energia Viva", _ importo: String = "92,40",
         scadenza: Giorno? = Giorno(2027, 1, 12), categoria: Categoria? = nil
-    ) -> BozzaBolletta {
-        BozzaBolletta(fornitore: fornitore, importo: importo, scadenza: scadenza, categoria: categoria)
+    ) -> ModuloBolletta {
+        ModuloBolletta(fornitore: fornitore, importo: importo, scadenza: scadenza, categoria: categoria)
     }
 }

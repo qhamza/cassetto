@@ -9,6 +9,11 @@ struct Rata: Identifiable, Hashable, Sendable {
     let importo: Decimal
     let scadenza: Giorno
     let pagataIl: Giorno?
+
+    /// Una Rata che scade oggi non è ancora Scaduta.
+    func scaduta(al oggi: Giorno) -> Bool {
+        pagataIl == nil && scadenza < oggi
+    }
 }
 
 struct Bolletta: Identifiable, Hashable, Sendable {
@@ -24,7 +29,7 @@ struct Bolletta: Identifiable, Hashable, Sendable {
 }
 
 /// Quello che la persona ha scritto nel modulo, prima che l'Archivio lo controlli.
-struct BozzaBolletta: Equatable, Sendable {
+struct ModuloBolletta: Equatable, Sendable {
     var fornitore = ""
     var importo = ""
     var scadenza: Giorno?
@@ -34,8 +39,8 @@ struct BozzaBolletta: Equatable, Sendable {
     var note = ""
 }
 
-/// Perché una bozza non può essere salvata.
-struct BozzaNonValida: Error, Equatable {
+/// Perché un modulo non può essere salvato.
+struct ModuloNonValido: Error, Equatable {
     enum Problema: CaseIterable, Sendable {
         case fornitoreMancante, importoMancante, importoNonValido, scadenzaMancante
     }

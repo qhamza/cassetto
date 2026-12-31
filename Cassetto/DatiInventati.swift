@@ -24,20 +24,20 @@ enum DatiInventati {
             memoria: .temporaryDirectory.appending(path: "inventati-\(UUID().uuidString)"),
             adesso: { oggi }
         )
-        try archivio.salva(BozzaBolletta(
+        try archivio.salva(ModuloBolletta(
             fornitore: "Acque Nord", importo: "64,20", scadenza: Giorno(2027, 1, 5), categoria: .casa
         ))
-        try archivio.salva(BozzaBolletta(
+        try archivio.salva(ModuloBolletta(
             fornitore: "Energia Viva", importo: "92,40", scadenza: Giorno(2027, 1, 12), categoria: .casa,
             periodo: "Novembre e dicembre 2026", numero: "EV-0042", note: "Lettura del contatore già inviata."
         ))
-        try archivio.salva(BozzaBolletta(
+        try archivio.salva(ModuloBolletta(
             fornitore: "Condominio", importo: "120", scadenza: Giorno(2027, 1, 15), categoria: .casa
         ))
-        try archivio.salva(BozzaBolletta(
+        try archivio.salva(ModuloBolletta(
             fornitore: "Fibra Casa", importo: "29,90", scadenza: Giorno(2027, 1, 20), categoria: .casa
         ))
-        try archivio.salva(BozzaBolletta(
+        try archivio.salva(ModuloBolletta(
             fornitore: "Bollo auto", importo: "186,30", scadenza: Giorno(2027, 1, 31), categoria: .auto
         ))
         return archivio

@@ -49,7 +49,7 @@ extension DaPagare {
             .filter { ($0.rata.scadenza.anno, $0.rata.scadenza.mese) <= (oggi.anno, oggi.mese) }
             .reduce(0) { $0 + $1.rata.importo }
 
-        let perUrgenza = Dictionary(grouping: righe) { Urgenza(giorniMancanti: $0.giorniMancanti) }
+        let perUrgenza = Dictionary(grouping: righe) { Urgenza($0, oggi: oggi) }
         gruppi = Urgenza.allCases.compactMap { urgenza in
             perUrgenza[urgenza].map { Gruppo(urgenza: urgenza, righe: $0) }
         }
@@ -57,11 +57,11 @@ extension DaPagare {
 }
 
 private extension DaPagare.Urgenza {
-    init(giorniMancanti: Int) {
-        switch giorniMancanti {
-        case ..<0: self = .scadute
-        case ...7: self = .prossimi7Giorni
-        default: self = .piuAvanti
+    init(_ riga: DaPagare.Riga, oggi: Giorno) {
+        if riga.rata.scaduta(al: oggi) {
+            self = .scadute
+        } else {
+            self = riga.giorniMancanti <= 7 ? .prossimi7Giorni : .piuAvanti
         }
     }
 }

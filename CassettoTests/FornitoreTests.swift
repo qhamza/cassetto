@@ -46,6 +46,15 @@ struct FornitoreTests {
         #expect(try prova.apri().fornitoriSuggeriti(per: "en") == ["Energia Viva"])
     }
 
+    @Test func unNomeCheNessunaBollettaUsaPiuRiparteDaZero() throws {
+        let archivio = try prova.apri()
+        let id = try archivio.salva(.prova("ENERGIA viva", categoria: .casa))
+        try archivio.modifica(id, con: .prova("Acque Nord"))
+        let nuova = try archivio.salva(.prova("Energia Viva"))
+        #expect(archivio.bolletta(nuova)?.fornitore == "Energia Viva")
+        #expect(archivio.categoriaProposta(perFornitore: "Energia Viva") == nil)
+    }
+
     @Test func ilFornitoreProponeLaSuaCategoria() throws {
         let archivio = try prova.apri()
         try archivio.salva(.prova("Energia Viva", categoria: .casa))
