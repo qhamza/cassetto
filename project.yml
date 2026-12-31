@@ -1,0 +1,45 @@
+name: Cassetto
+options:
+  bundleIdPrefix: app.cassetto
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: it
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Cassetto:
+    type: application
+    platform: iOS
+    sources: [Cassetto]
+    info:
+      path: Cassetto/Info.plist
+      properties:
+        CFBundleDisplayName: Cassetto
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.cassetto.ios
+        TARGETED_DEVICE_FAMILY: "1"
+  CassettoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CassettoTests]
+    dependencies:
+      - target: Cassetto
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Cassetto:
+    build:
+      targets:
+        Cassetto: all
+        CassettoTests: [test]
+    test:
+      targets: [CassettoTests]

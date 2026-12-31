@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SIMULATOR: iPhone 17
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Genera il progetto Xcode
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Cassetto.xcodeproj -scheme Cassetto \
+            -destination "platform=iOS Simulator,name=$SIMULATOR" \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} | xcbeautify
+
+      - name: Screenshot
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl install "$SIMULATOR" build/sim/Build/Products/Debug-iphonesimulator/Cassetto.app
+          xcrun simctl launch "$SIMULATOR" app.cassetto.ios
+          sleep 8
+          xcrun simctl io "$SIMULATOR" screenshot build/screenshot.png
+
+      - name: Crea l'IPA non firmata
+        run: |
+          set -o pipefail
+          xcodebuild build -project Cassetto.xcodeproj -scheme Cassetto \
+            -configuration Release -destination "generic/platform=iOS" \
+            -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} | xcbeautify
+          mkdir -p build/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Cassetto.app build/Payload/
+          cd build && zip -qry Cassetto.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cassetto-ipa
+          path: build/Cassetto.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshot
+          path: build/screenshot.png

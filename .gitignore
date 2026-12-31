@@ -1,0 +1,14 @@
+# Generato da XcodeGen
+*.xcodeproj/
+Cassetto/Info.plist
+
+build/
+DerivedData/
+*.ipa
+*.xcresult
+.DS_Store
+
+# Il repository può diventare pubblico: mai documenti veri qui dentro
+*.pdf
+*.heic
+*.cassetto
