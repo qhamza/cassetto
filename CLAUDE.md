@@ -11,3 +11,11 @@ Etichette predefinite, una per ruolo. See `docs/agents/triage-labels.md`.
 ### Domain docs
 
 Single-context: `CONTEXT.md` e `docs/adr/` nella radice. See `docs/agents/domain.md`.
+
+## Build
+
+L'app si compila solo su GitHub Actions: qui non ci sono né Swift né Xcode. Ogni build consuma minuti macOS, quindi raggruppa i push.
+
+- **Log**: `gh api repos/qhamza/cassetto/actions/jobs/<job-id>/logs`
+- **IPA e screenshot**: ogni build riuscita su `main` li pubblica nella Release `ultima-build`. Trova gli id con `gh api repos/qhamza/cassetto/releases/tags/ultima-build --jq '.name, (.assets[] | "\(.id) \(.name)")'` e scarica con `gh api -H 'Accept: application/octet-stream' repos/qhamza/cassetto/releases/assets/<id> > <file>`. Controlla che il numero di build sia quello atteso.
+- Gli artifact delle Actions non sono scaricabili dalle sessioni cloud.

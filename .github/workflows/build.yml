@@ -63,3 +63,26 @@ jobs:
         with:
           name: screenshot
           path: build/screenshot.png
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Sostituisce la Release con l'ultima build
+        run: |
+          gh release delete ultima-build --cleanup-tag --yes || true
+          gh release create ultima-build Cassetto.ipa screenshot.png \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "Commit $GITHUB_SHA"

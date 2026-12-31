@@ -9,7 +9,7 @@ App iOS personale per bollette, ricevute e documenti. I dati restano sull'iPhone
 
 ## Installare da Windows
 
-1. In GitHub apri **Actions**, scegli l'ultima build riuscita, scarica `Cassetto-ipa` ed estrai `Cassetto.ipa` dallo zip.
+1. Scarica `Cassetto.ipa` dalla [Release dell'ultima build](https://github.com/qhamza/cassetto/releases/tag/ultima-build).
 2. Installa [Sideloadly](https://sideloadly.io) e segui le sue indicazioni per iTunes e iCloud.
 3. Collega l'iPhone via USB, trascina `Cassetto.ipa` in Sideloadly, inserisci il tuo Apple ID e premi **Start**.
 4. Sull'iPhone autorizza il tuo Apple ID in **Impostazioni → Generali → VPN e gestione dispositivo**.
