@@ -51,3 +51,11 @@ _Avoid_: Bozza, in sospeso
 **Garanzia**:
 Il periodo in cui un prodotto acquistato è coperto, indicato da una data di fine sulla sua Ricevuta. Non tutte le Ricevute ne hanno una.
 _Avoid_: Assicurazione, copertura
+
+**Elemento**:
+Una Bolletta, una Ricevuta o un Documento personale, quando il tipo non conta.
+_Avoid_: Voce, record
+
+**Archivio**:
+L'insieme di tutti gli elementi conservati, pagati o no.
+_Avoid_: Libreria, raccolta
