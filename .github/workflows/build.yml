@@ -38,9 +38,18 @@ jobs:
         run: |
           xcrun simctl bootstatus "$SIMULATOR" -b
           xcrun simctl install "$SIMULATOR" build/sim/Build/Products/Debug-iphonesimulator/Cassetto.app
-          xcrun simctl launch "$SIMULATOR" app.cassetto.ios
-          sleep 8
-          xcrun simctl io "$SIMULATOR" screenshot build/screenshot.png
+          scatta() {
+            xcrun simctl launch --terminate-running-process "$SIMULATOR" app.cassetto.ios -datiInventati -schermata "$2"
+            sleep 8
+            xcrun simctl io "$SIMULATOR" screenshot "build/$1.png"
+          }
+          scatta screenshot-dettaglio dettaglio
+          scatta screenshot-modulo modulo
+          xcrun simctl ui "$SIMULATOR" content_size accessibility-large
+          scatta screenshot-testo-grande daPagare
+          xcrun simctl ui "$SIMULATOR" content_size large
+          # Per ultimo: appena avviato, il simulatore mostra notifiche di sistema sopra l'app.
+          scatta screenshot daPagare
 
       - name: Crea l'IPA non firmata
         run: |
@@ -62,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: screenshot
-          path: build/screenshot.png
+          path: build/screenshot*.png
 
   release:
     if: github.ref == 'refs/heads/main'
@@ -82,7 +91,7 @@ jobs:
       - name: Sostituisce la Release con l'ultima build
         run: |
           gh release delete ultima-build --cleanup-tag --yes || true
-          gh release create ultima-build Cassetto.ipa screenshot.png \
+          gh release create ultima-build Cassetto.ipa screenshot*.png \
             --prerelease --target "$GITHUB_SHA" \
             --title "Build $GITHUB_RUN_NUMBER" \
             --notes "Commit $GITHUB_SHA"
