@@ -23,7 +23,8 @@ enum Scheda: CaseIterable {
 /// L'ultimo pagamento registrato, finché si può annullare con un tocco.
 private struct PagamentoRecente: Equatable {
     let rata: Rata.ID
-    let fornitore: String
+    /// Per esempio "Condominio, rata 1".
+    let nome: String
 }
 
 struct RadiceView: View {
@@ -52,10 +53,7 @@ struct RadiceView: View {
                 .navigationTitle(scheda.titolo)
                 .toolbarVisibility(.hidden, for: .navigationBar)
                 .navigationDestination(for: Bolletta.ID.self) { id in
-                    DettaglioView(archivio: archivio, id: id) { rata, fornitore in
-                        percorso = []
-                        segnaPagata(rata, di: fornitore)
-                    }
+                    DettaglioView(archivio: archivio, id: id)
                 }
         }
         .sheet(isPresented: $aggiungi) {
@@ -70,6 +68,10 @@ struct RadiceView: View {
             guard recente != nil, !UIAccessibility.isVoiceOverRunning else { return }
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { recente = nil }
+        }
+        .onChange(of: percorso) {
+            // Dal dettaglio il pagamento può cambiare: "Annulla" non deve cancellare la correzione.
+            recente = nil
         }
         .onChange(of: fase) {
             if fase == .active { archivio.aggiornaOggi() }
@@ -86,12 +88,9 @@ struct RadiceView: View {
     private var contenuto: some View {
         switch scheda {
         case .daPagare:
-            DaPagareView(archivio: archivio) { segnaPagata($0.rata.id, di: $0.fornitore) }
+            DaPagareView(archivio: archivio) { segnaPagata($0) }
         case .archivio:
-            ContentUnavailableView(
-                "Archivio", systemImage: Scheda.archivio.simbolo,
-                description: Text("Qui potrai sfogliare tutto ciò che hai conservato.")
-            )
+            ArchivioView(archivio: archivio)
         case .cerca:
             ContentUnavailableView(
                 "Cerca", systemImage: Scheda.cerca.simbolo,
@@ -102,7 +101,7 @@ struct RadiceView: View {
 
     private func avviso(_ pagamento: PagamentoRecente) -> some View {
         HStack {
-            Text("\(pagamento.fornitore) pagata oggi")
+            Text("\(pagamento.nome) pagata oggi")
                 .font(.subheadline)
             Spacer(minLength: 8)
             Button("Annulla") { annulla(pagamento) }
@@ -118,13 +117,14 @@ struct RadiceView: View {
         .transition(.opacity)
     }
 
-    private func segnaPagata(_ rata: Rata.ID, di fornitore: String) {
+    private func segnaPagata(_ riga: DaPagare.Riga) {
+        let nome = archivio.bolletta(riga.bolletta)?.nome(di: riga.rata) ?? riga.fornitore
         do {
             try withAnimation {
-                try archivio.segnaPagata(rata)
-                recente = PagamentoRecente(rata: rata, fornitore: fornitore)
+                try archivio.segnaPagata(riga.rata.id)
+                recente = PagamentoRecente(rata: riga.rata.id, nome: nome)
             }
-            AccessibilityNotification.Announcement("\(fornitore) pagata oggi. Puoi annullare in basso.").post()
+            AccessibilityNotification.Announcement("\(nome) pagata oggi. Puoi annullare in basso.").post()
         } catch {
             erroreDiSalvataggio = true
         }
@@ -136,7 +136,7 @@ struct RadiceView: View {
                 try archivio.annullaPagamento(pagamento.rata)
                 recente = nil
             }
-            AccessibilityNotification.Announcement("\(pagamento.fornitore) è di nuovo da pagare.").post()
+            AccessibilityNotification.Announcement("\(pagamento.nome) è di nuovo da pagare.").post()
         } catch {
             erroreDiSalvataggio = true
         }
@@ -147,7 +147,9 @@ struct RadiceView: View {
         guard DatiInventati.richiesti else { return }
         switch DatiInventati.schermata {
         case .daPagare: break
-        case .dettaglio: percorso = archivio.daPagare.gruppi.dropFirst().first?.righe.prefix(1).map(\.bolletta) ?? []
+        case .archivio: scheda = .archivio
+        case .dettaglio, .rate, .pagamento:
+            percorso = archivio.daPagare.gruppi.flatMap(\.righe).filter { $0.totaleRate > 1 }.prefix(1).map(\.bolletta)
         case .modulo: aggiungi = true
         }
     }

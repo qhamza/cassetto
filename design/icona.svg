@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Un cassetto aperto con una bolletta che spunta. Colori dell'app. -->
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12707F"/>
+      <stop offset="1" stop-color="#084450"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#fondo)"/>
+  <!-- interno del cassetto -->
+  <path d="M262 470H762L836 604H188Z" fill="#06333C"/>
+  <!-- bolletta -->
+  <path d="M332 212a36 36 0 0 1 36-36H588L692 280V640H332Z" fill="#FFFFFF"/>
+  <path d="M588 176L692 280H624a36 36 0 0 1-36-36Z" fill="#9FE0EC"/>
+  <rect x="392" y="258" width="132" height="36" rx="18" fill="#0B5563"/>
+  <rect x="392" y="352" width="240" height="28" rx="14" fill="#C3D6DA"/>
+  <rect x="392" y="418" width="240" height="28" rx="14" fill="#C3D6DA"/>
+  <rect x="392" y="484" width="150" height="28" rx="14" fill="#C3D6DA"/>
+  <!-- frontale -->
+  <rect x="164" y="572" width="696" height="276" rx="60" fill="#DCE9EB"/>
+  <rect x="402" y="676" width="220" height="68" rx="34" fill="#0B5563"/>
+</svg>

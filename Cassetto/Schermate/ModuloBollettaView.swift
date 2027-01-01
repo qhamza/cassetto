@@ -3,91 +3,41 @@ import SwiftUI
 /// Inserimento a mano di una Bolletta, oppure modifica di una esistente.
 struct ModuloBollettaView: View {
     private enum Campo: Hashable {
-        case fornitore, importo, periodo, numero, note
+        case fornitore, importo(ModuloRata.ID), periodo, numero, note
     }
 
     let archivio: Archivio
     private let esistente: Bolletta.ID?
-    private let iniziale: ModuloBolletta
 
+    /// Com'era il modulo all'apertura, per sapere se c'è qualcosa da perdere.
+    @State private var iniziale: ModuloBolletta
     @State private var modulo: ModuloBolletta
     /// La Categoria del Fornitore si propone solo finché la persona non ne sceglie una.
     @State private var categoriaScelta: Bool
     /// Dopo il primo tentativo di salvataggio i problemi restano in vista finché non sono corretti.
     @State private var tentato = false
-    @State private var posizione = ScrollPosition()
-    @State private var calendarioAperto = false
+    /// La Rata di cui si sta scegliendo la scadenza.
+    @State private var calendarioAperto: ModuloRata.ID?
+    /// Una Rata già Pagata da togliere solo dopo la conferma.
+    @State private var daConfermare: ModuloRata.ID?
     @State private var erroreDiSalvataggio = false
     @State private var confermaChiusura = false
     @FocusState private var campo: Campo?
-    @ScaledMetric private var larghezzaCategoria = 100
     @Environment(\.dismiss) private var chiudi
 
     init(archivio: Archivio, modifica esistente: Bolletta.ID? = nil) {
         self.archivio = archivio
         self.esistente = esistente
         let iniziale = esistente.flatMap { archivio.modulo(di: $0) } ?? ModuloBolletta()
-        self.iniziale = iniziale
+        _iniziale = State(initialValue: iniziale)
         _modulo = State(initialValue: iniziale)
         _categoriaScelta = State(initialValue: iniziale.categoria != nil)
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    fornitore
-                    casella("Importo in euro", problemi: [.importoMancante, .importoNonValido]) {
-                        TextField("Importo in euro", text: $modulo.importo, prompt: Text("0,00"))
-                            .keyboardType(.decimalPad)
-                            .focused($campo, equals: .importo)
-                    }
-                    scadenza
-                    categoria
-                    casella("Periodo (facoltativo)") {
-                        TextField("Periodo, facoltativo", text: $modulo.periodo, prompt: Text("Gennaio e febbraio"))
-                            .focused($campo, equals: .periodo)
-                    }
-                    casella("Numero (facoltativo)") {
-                        TextField("Numero, facoltativo", text: $modulo.numero, prompt: Text(""))
-                            .autocorrectionDisabled()
-                            .focused($campo, equals: .numero)
-                    }
-                    casella("Note (facoltative)") {
-                        TextField("Note, facoltative", text: $modulo.note, prompt: Text(""), axis: .vertical)
-                            .lineLimit(2...)
-                            .focused($campo, equals: .note)
-                    }
-                }
-                .padding(20)
-            }
-            .scrollPosition($posizione)
-            .scrollDismissesKeyboard(.interactively)
-            .background(Color.sfondo)
-            .safeAreaInset(edge: .bottom) {
-                Button(esistente == nil ? "Salva bolletta" : "Salva modifiche", action: salva)
-                    .buttonStyle(StilePrincipale())
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-            }
-            .navigationTitle(esistente == nil ? "Nuova bolletta" : "Modifica bolletta")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Annulla") {
-                        if modulo == iniziale { chiudi() } else { confermaChiusura = true }
-                    }
-                    .confirmationDialog(
-                        "Scartare i dati inseriti?", isPresented: $confermaChiusura, titleVisibility: .visible
-                    ) {
-                        Button("Scarta", role: .destructive) { chiudi() }
-                        Button("Continua a scrivere", role: .cancel) {}
-                    }
-                }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Fine") { campo = nil }
-                }
+            ScrollViewReader { scorrimento in
+                campi(scorrimento)
             }
         }
         .interactiveDismissDisabled(modulo != iniziale)
@@ -95,21 +45,94 @@ struct ModuloBollettaView: View {
         } message: {
             Text("I dati che hai scritto sono ancora qui. Riprova.")
         }
+        .alert(
+            "Togliere una rata già pagata?",
+            isPresented: Binding { daConfermare != nil } set: { if !$0 { daConfermare = nil } },
+            presenting: daConfermare
+        ) { id in
+            Button("Togli", role: .destructive) { togli(id) }
+            Button("Annulla", role: .cancel) {}
+        } message: { _ in
+            Text("Salvando si perde anche la data del pagamento.")
+        }
     }
 
-    private var problemi: Set<ModuloNonValido.Problema> {
-        tentato ? modulo.problemi : []
+    private func campi(_ scorrimento: ScrollViewProxy) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                fornitore.id(Campo.fornitore)
+                rate
+                Toggle(isOn: $modulo.addebitoAutomatico) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Addebito automatico").fontWeight(.semibold)
+                        Text("Alla scadenza ti chiedo se è avvenuto.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.testoSecondario)
+                    }
+                }
+                .tint(.accento)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.white, in: .rect(cornerRadius: 14))
+                SceltaView(
+                    "Categoria (facoltativa)", voci: Categoria.allCases, scelta: categoria, nome: \.nome
+                )
+                casella("Periodo (facoltativo)") {
+                    TextField("Periodo, facoltativo", text: $modulo.periodo, prompt: Text("Gennaio e febbraio"))
+                        .focused($campo, equals: .periodo)
+                }
+                casella("Numero (facoltativo)") {
+                    TextField("Numero, facoltativo", text: $modulo.numero, prompt: Text(""))
+                        .autocorrectionDisabled()
+                        .focused($campo, equals: .numero)
+                }
+                casella("Note (facoltative)") {
+                    TextField("Note, facoltative", text: $modulo.note, prompt: Text(""), axis: .vertical)
+                        .lineLimit(2...)
+                        .focused($campo, equals: .note)
+                }
+            }
+            .padding(20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.sfondo)
+        .safeAreaInset(edge: .bottom) {
+            Button(esistente == nil ? "Salva bolletta" : "Salva modifiche") { salva(scorrimento) }
+                .buttonStyle(StilePrincipale())
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+        }
+        .navigationTitle(esistente == nil ? "Nuova bolletta" : "Modifica bolletta")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Annulla") {
+                    if modulo == iniziale { chiudi() } else { confermaChiusura = true }
+                }
+                .confirmationDialog(
+                    "Scartare i dati inseriti?", isPresented: $confermaChiusura, titleVisibility: .visible
+                ) {
+                    Button("Scarta", role: .destructive) { chiudi() }
+                    Button("Continua a scrivere", role: .cancel) {}
+                }
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Fine") { campo = nil }
+            }
+        }
     }
 
     private var fornitore: some View {
         VStack(alignment: .leading, spacing: 8) {
-            casella("Fornitore", problemi: [.fornitoreMancante]) {
+            let manca = tentato && modulo.problemi.contains(.fornitoreMancante)
+            casella("Fornitore", problema: manca ? .fornitoreMancante : nil) {
                 TextField("Fornitore", text: $modulo.fornitore, prompt: Text("Chi chiede il pagamento"))
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .focused($campo, equals: .fornitore)
                     .submitLabel(.next)
-                    .onSubmit { campo = .importo }
+                    .onSubmit { campo = primoImporto }
                     .onChange(of: modulo.fornitore) {
                         guard !categoriaScelta else { return }
                         modulo.categoria = archivio.categoriaProposta(perFornitore: modulo.fornitore)
@@ -119,7 +142,7 @@ struct ModuloBollettaView: View {
                 ForEach(archivio.fornitoriSuggeriti(per: modulo.fornitore).prefix(3), id: \.self) { nome in
                     Button {
                         modulo.fornitore = nome
-                        campo = .importo
+                        campo = primoImporto
                     } label: {
                         Label(nome, systemImage: "clock.arrow.circlepath")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -133,16 +156,98 @@ struct ModuloBollettaView: View {
         }
     }
 
-    private var scadenza: some View {
-        casella("Scadenza", problemi: [.scadenzaMancante]) {
+    private var primoImporto: Campo? {
+        modulo.rate.first.map { .importo($0.id) }
+    }
+
+    @ViewBuilder
+    private var rate: some View {
+        ForEach(Array(modulo.rate.enumerated()), id: \.element.id) { indice, rata in
+            VStack(alignment: .leading, spacing: 16) {
+                if modulo.rate.count > 1 {
+                    HStack {
+                        Text("Rata \(indice + 1)").font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Togli") {
+                            if pagata(rata.id) { daConfermare = rata.id } else { togli(rata.id) }
+                        }
+                            .foregroundStyle(Color.scaduto)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("Togli la rata \(indice + 1)")
+                    }
+                }
+                importo(rata)
+                scadenza(rata)
+            }
+            .id(rata.id)
+        }
+        if modulo.rate.count > 1, let totale = modulo.totale {
+            HStack {
+                Text("Totale delle rate").foregroundStyle(Color.testoSecondario)
+                Spacer()
+                Text(totale.inEuro).fontWeight(.semibold).monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
+        }
+        Button {
+            campo = nil
+            let nuova = ModuloRata()
+            withAnimation { modulo.rate.append(nuova) }
+        } label: {
+            Label(modulo.rate.count > 1 ? "Aggiungi una rata" : "Dividi in rate", systemImage: "plus")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accento)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color.accentoTenue, in: .rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pagata(_ id: ModuloRata.ID) -> Bool {
+        esistente.flatMap(archivio.bolletta)?.rate.first { $0.id == id }?.pagataIl != nil
+    }
+
+    private func togli(_ id: ModuloRata.ID) {
+        campo = nil
+        withAnimation { modulo.rate.removeAll { $0.id == id } }
+    }
+
+    /// Un campo di una Rata, cercata ogni volta: la Rata può essere stata tolta mentre il campo si chiude.
+    private func legame<Valore>(
+        _ rata: ModuloRata, _ campo: WritableKeyPath<ModuloRata, Valore> & Sendable
+    ) -> Binding<Valore> {
+        Binding {
+            (modulo.rate.first { $0.id == rata.id } ?? rata)[keyPath: campo]
+        } set: { valore in
+            guard let indice = modulo.rate.firstIndex(where: { $0.id == rata.id }) else { return }
+            modulo.rate[indice][keyPath: campo] = valore
+        }
+    }
+
+    private func problema(_ rata: ModuloRata, tra possibili: [ModuloNonValido.Problema]) -> ModuloNonValido.Problema? {
+        tentato ? possibili.first(where: rata.problemi.contains) : nil
+    }
+
+    private func importo(_ rata: ModuloRata) -> some View {
+        casella("Importo in euro", problema: problema(rata, tra: [.importoMancante, .importoNonValido])) {
+            TextField("Importo in euro", text: legame(rata, \.importo), prompt: Text("0,00"))
+                .keyboardType(.decimalPad)
+                .focused($campo, equals: .importo(rata.id))
+        }
+    }
+
+    private func scadenza(_ rata: ModuloRata) -> some View {
+        let aperto = calendarioAperto == rata.id
+        let scadenza = legame(rata, \.scadenza)
+        return casella("Scadenza", problema: problema(rata, tra: [.scadenzaMancante])) {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
                     campo = nil
-                    withAnimation { calendarioAperto.toggle() }
+                    withAnimation { calendarioAperto = aperto ? nil : rata.id }
                 } label: {
                     HStack {
-                        Text(modulo.scadenza?.conGiornoDellaSettimana ?? "Scegli il giorno")
-                            .foregroundStyle(modulo.scadenza == nil ? Color.testoSecondario : .testo)
+                        Text(rata.scadenza?.conGiornoDellaSettimana ?? "Scegli il giorno")
+                            .foregroundStyle(rata.scadenza == nil ? Color.testoSecondario : .testo)
                         Spacer()
                         Image(systemName: "calendar").foregroundStyle(Color.accento)
                     }
@@ -150,17 +255,17 @@ struct ModuloBollettaView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Scadenza")
-                .accessibilityValue(modulo.scadenza?.conGiornoDellaSettimana ?? "Non scelta")
-                .accessibilityHint(calendarioAperto ? "Chiude il calendario" : "Apre il calendario")
+                .accessibilityValue(rata.scadenza?.conGiornoDellaSettimana ?? "Non scelta")
+                .accessibilityHint(aperto ? "Chiude il calendario" : "Apre il calendario")
 
-                if calendarioAperto {
-                    if modulo.scadenza == nil {
+                if aperto {
+                    if rata.scadenza == nil {
                         // Il calendario mostra oggi già selezionato, e toccarlo non lo sceglie.
-                        Button("Scade oggi") { modulo.scadenza = archivio.oggi }
+                        Button("Scade oggi") { scadenza.wrappedValue = archivio.oggi }
                             .foregroundStyle(Color.accento)
                             .frame(minHeight: 44)
                     }
-                    DatePicker("Scadenza", selection: dataScadenza, displayedComponents: .date)
+                    DatePicker("Scadenza", selection: istante(scadenza), displayedComponents: .date)
                         .datePickerStyle(.graphical)
                         .labelsHidden()
                         .environment(\.calendar, .delTelefono)
@@ -169,47 +274,29 @@ struct ModuloBollettaView: View {
         }
     }
 
-    private var dataScadenza: Binding<Date> {
-        Binding {
-            (modulo.scadenza ?? archivio.oggi).istante(in: .delTelefono)
+    private func istante(_ scadenza: Binding<Giorno?>) -> Binding<Date> {
+        let giorno = Binding<Giorno> {
+            scadenza.wrappedValue ?? archivio.oggi
         } set: {
-            modulo.scadenza = Giorno($0, in: .delTelefono)
+            scadenza.wrappedValue = $0
         }
+        return giorno.istante
     }
 
-    private var categoria: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            titolo("Categoria (facoltativa)").accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: larghezzaCategoria), spacing: 8)], spacing: 8) {
-                ForEach(Categoria.allCases, id: \.self) { voce in
-                    let attiva = modulo.categoria == voce
-                    Button {
-                        categoriaScelta = true
-                        modulo.categoria = attiva ? nil : voce
-                    } label: {
-                        HStack(spacing: 6) {
-                            if attiva { Image(systemName: "checkmark").accessibilityHidden(true) }
-                            Text(voce.nome).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(attiva ? Color.white : .testo)
-                        .background(attiva ? Color.accento : .white, in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(attiva ? .isSelected : [])
-                }
-            }
+    private var categoria: Binding<Categoria?> {
+        Binding {
+            modulo.categoria
+        } set: {
+            categoriaScelta = true
+            modulo.categoria = $0
         }
     }
 
     /// Un campo con il titolo sopra e, se serve, che cosa correggere sotto.
     private func casella(
-        _ nome: String, problemi possibili: [ModuloNonValido.Problema] = [], @ViewBuilder contenuto: () -> some View
+        _ nome: String, problema: ModuloNonValido.Problema? = nil, @ViewBuilder contenuto: () -> some View
     ) -> some View {
-        let problema = possibili.first(where: problemi.contains)
-        return VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             titolo(nome).accessibilityHidden(true)
             contenuto()
                 .font(.body.weight(.semibold))
@@ -233,7 +320,7 @@ struct ModuloBollettaView: View {
         Text(testo).font(.footnote.weight(.semibold)).foregroundStyle(Color.testoSecondario)
     }
 
-    private func salva() {
+    private func salva(_ scorrimento: ScrollViewProxy) {
         do {
             if let esistente {
                 try archivio.modifica(esistente, con: modulo)
@@ -243,9 +330,14 @@ struct ModuloBollettaView: View {
             chiudi()
         } catch let errore as ModuloNonValido {
             tentato = true
-            // I campi obbligatori sono in cima.
             campo = nil
-            withAnimation { posizione.scrollTo(edge: .top) }
+            withAnimation {
+                if errore.problemi.contains(.fornitoreMancante) {
+                    scorrimento.scrollTo(Campo.fornitore, anchor: .top)
+                } else if let rata = modulo.rate.first(where: { !$0.problemi.isEmpty }) {
+                    scorrimento.scrollTo(rata.id, anchor: .top)
+                }
+            }
             let messaggi = ModuloNonValido.Problema.allCases.filter(errore.problemi.contains).map(\.messaggio)
             AccessibilityNotification.Announcement(messaggi.joined(separator: " ")).post()
         } catch {

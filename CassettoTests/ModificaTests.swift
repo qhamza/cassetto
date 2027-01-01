@@ -12,8 +12,11 @@ struct ModificaTests {
         modulo.note = "Contatore nuovo"
         let id = try archivio.salva(modulo)
 
-        modulo.importo = "1234,50"
-        #expect(archivio.modulo(di: id) == modulo)
+        let letto = try #require(archivio.modulo(di: id))
+        #expect(letto.rate.map(\.importo) == ["1234,50"])
+        #expect(letto.rate.map(\.scadenza) == [Giorno(2027, 1, 12)])
+        modulo.rate = letto.rate
+        #expect(letto == modulo)
         #expect(archivio.modulo(di: UUID()) == nil)
     }
 
@@ -24,7 +27,11 @@ struct ModificaTests {
         try archivio.segnaPagata(rata.id)
 
         prova.adesso = Giorno(2027, 1, 10).istante(in: prova.calendario)
-        var modulo = ModuloBolletta.prova("Acque Nord", "10", scadenza: Giorno(2027, 2, 3))
+        var modulo = try #require(archivio.modulo(di: id))
+        modulo.fornitore = "Acque Nord"
+        modulo.categoria = nil
+        modulo.rate[0].importo = "10"
+        modulo.rate[0].scadenza = Giorno(2027, 2, 3)
         modulo.periodo = "Gennaio"
         try archivio.modifica(id, con: modulo)
 
@@ -34,7 +41,9 @@ struct ModificaTests {
         #expect(bolletta.periodo == "Gennaio")
         #expect(bolletta.modificataIl == prova.adesso)
         #expect(bolletta.rate == [
-            Rata(id: rata.id, importo: 10, scadenza: Giorno(2027, 2, 3), pagataIl: Giorno(2027, 1, 8)),
+            Rata(
+                id: rata.id, importo: 10, scadenza: Giorno(2027, 2, 3), pagamento: Pagamento(data: Giorno(2027, 1, 8))
+            ),
         ])
     }
 

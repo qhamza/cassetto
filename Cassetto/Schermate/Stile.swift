@@ -33,3 +33,51 @@ struct StilePrincipale: ButtonStyle {
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
+
+extension Binding where Value == Giorno {
+    /// Lo stesso giorno nella forma richiesta dai calendari di sistema.
+    var istante: Binding<Date> {
+        Binding<Date> {
+            wrappedValue.istante(in: .delTelefono)
+        } set: {
+            wrappedValue = Giorno($0, in: .delTelefono)
+        }
+    }
+}
+
+/// Due righe a sinistra e due a destra; con il testo molto grande vanno tutte una sotto l'altra.
+struct RigaDoppia: View {
+    let titolo: String
+    let sottotitolo: String
+    let valore: String
+    let stato: String
+    let inEvidenza: Bool
+
+    @Environment(\.dynamicTypeSize) private var dimensione
+
+    var body: some View {
+        let grande = dimensione.isAccessibilitySize
+        let disposizione = grande
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        disposizione {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titolo).fontWeight(.semibold)
+                Text(sottotitolo).font(.footnote).foregroundStyle(Color.testoSecondario)
+            }
+            .multilineTextAlignment(.leading)
+            if !grande { Spacer(minLength: 0) }
+            VStack(alignment: grande ? .leading : .trailing, spacing: 2) {
+                Text(valore).fontWeight(.semibold).monospacedDigit()
+                Text(stato)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(inEvidenza ? Color.accento : .testoSecondario)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -34,15 +34,60 @@ extension DaPagare.Urgenza {
     }
 }
 
+extension Bolletta {
+    /// Per esempio "Rata 1 di 3"; assente se la Bolletta non è divisa.
+    func etichetta(di rata: Rata) -> String? {
+        guard rate.count > 1, let numero = posizione(di: rata.id) else { return nil }
+        return "Rata \(numero) di \(rate.count)"
+    }
+
+    /// Per esempio "Condominio, rata 1", oppure solo il Fornitore se la Bolletta non è divisa.
+    func nome(di rata: Rata) -> String {
+        guard rate.count > 1, let numero = posizione(di: rata.id) else { return fornitore }
+        return "\(fornitore), rata \(numero)"
+    }
+
+    /// Una riga per riconoscere la Bolletta in un elenco.
+    var riepilogo: String {
+        if rate.count > 1 {
+            let pagate = rate.filter { $0.pagataIl != nil }.count
+            return "\(pagate) di \(rate.count) rate pagate"
+        }
+        if let pagataIl = rate.first?.pagataIl { return "Pagata il \(pagataIl.esteso)" }
+        return rate.first.map { "Scadenza: \($0.scadenza.esteso)" } ?? ""
+    }
+}
+
 extension DaPagare.Riga {
+    /// Per esempio "Rata 1 di 3"; assente se la Bolletta non è divisa.
+    var etichettaRata: String? {
+        totaleRate > 1 ? "Rata \(numero) di \(totaleRate)" : nil
+    }
+
     /// Lo stato a parole, così non dipende solo dal colore.
     var stato: String {
-        switch giorniMancanti {
+        if chiedeConferma { return "Addebito avvenuto?" }
+        if addebitoAutomatico {
+            return giorniMancanti == 1 ? "Addebito domani" : "Addebito tra \(giorniMancanti) giorni"
+        }
+        return switch giorniMancanti {
         case ..<(-1): "Scaduta da \(-giorniMancanti) giorni"
         case -1: "Scaduta ieri"
         case 0: "Scade oggi"
         case 1: "Scade domani"
         default: "Tra \(giorniMancanti) giorni"
+        }
+    }
+}
+
+extension MetodoDiPagamento {
+    var nome: String {
+        switch self {
+        case .contanti: "Contanti"
+        case .carta: "Carta"
+        case .bonifico: "Bonifico"
+        case .bollettino: "Bollettino"
+        case .altro: "Altro"
         }
     }
 }

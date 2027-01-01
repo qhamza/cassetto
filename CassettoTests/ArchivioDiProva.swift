@@ -34,6 +34,17 @@ extension ModuloBolletta {
         _ fornitore: String = "Energia Viva", _ importo: String = "92,40",
         scadenza: Giorno? = Giorno(2027, 1, 12), categoria: Categoria? = nil
     ) -> ModuloBolletta {
-        ModuloBolletta(fornitore: fornitore, importo: importo, scadenza: scadenza, categoria: categoria)
+        ModuloBolletta(
+            fornitore: fornitore, rate: [ModuloRata(importo: importo, scadenza: scadenza)], categoria: categoria
+        )
+    }
+
+    static func aRate(
+        _ rate: [(importo: String, scadenza: Giorno)], fornitore: String = "Condominio", addebitoAutomatico: Bool = false
+    ) -> ModuloBolletta {
+        ModuloBolletta(
+            fornitore: fornitore, rate: rate.map { ModuloRata(importo: $0.importo, scadenza: $0.scadenza) },
+            addebitoAutomatico: addebitoAutomatico
+        )
     }
 }
