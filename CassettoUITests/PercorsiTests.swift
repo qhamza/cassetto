@@ -91,7 +91,8 @@ final class PercorsiTests: XCTestCase {
         tocca(app.pulsante("Aggiungi una bolletta"))
         let fornitore = app.textFields["Fornitore"]
         scrivi("Bollo", in: fornitore)
-        tocca(app.pulsante("Bollo auto"))
+        // Etichetta esatta: sotto il modulo c'è anche la riga "Bollo auto, 186,30 €…".
+        tocca(app.buttons["Bollo auto"])
         XCTAssertEqual(fornitore.value as? String, "Bollo auto")
         XCTAssertTrue(app.buttons["Auto"].isSelected)
     }
@@ -127,7 +128,10 @@ final class PercorsiTests: XCTestCase {
 
     /// Gli elementi presenti, su una riga sola: nel log della build è l'unico modo di vedere la schermata.
     private var schermata: String {
-        XCUIApplication().debugDescription.replacing("\n", with: " ¦ ")
+        XCUIApplication().debugDescription.split(separator: "\n")
+            .filter { $0.contains("label:") || $0.contains("TextField") }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ¦ ")
     }
 }
 

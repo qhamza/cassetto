@@ -79,15 +79,18 @@ struct ModuloBollettaView: View {
                 )
                 casella("Periodo (facoltativo)") {
                     TextField("Periodo, facoltativo", text: $modulo.periodo, prompt: Text("Gennaio e febbraio"))
+                        .accessibilityLabel("Periodo, facoltativo")
                         .focused($campo, equals: .periodo)
                 }
                 casella("Numero (facoltativo)") {
                     TextField("Numero, facoltativo", text: $modulo.numero, prompt: Text(""))
+                        .accessibilityLabel("Numero, facoltativo")
                         .autocorrectionDisabled()
                         .focused($campo, equals: .numero)
                 }
                 casella("Note (facoltative)") {
                     TextField("Note, facoltative", text: $modulo.note, prompt: Text(""), axis: .vertical)
+                        .accessibilityLabel("Note, facoltative")
                         .lineLimit(2...)
                         .focused($campo, equals: .note)
                 }
@@ -128,6 +131,7 @@ struct ModuloBollettaView: View {
             let manca = tentato && modulo.problemi.contains(.fornitoreMancante)
             casella("Fornitore", problema: manca ? .fornitoreMancante : nil) {
                 TextField("Fornitore", text: $modulo.fornitore, prompt: Text("Chi chiede il pagamento"))
+                    // Con un prompt il titolo non basta: senza etichetta il campo resta senza nome.
                     .accessibilityLabel("Fornitore")
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
@@ -232,6 +236,7 @@ struct ModuloBollettaView: View {
     private func importo(_ rata: ModuloRata) -> some View {
         casella("Importo in euro", problema: problema(rata, tra: [.importoMancante, .importoNonValido])) {
             TextField("Importo in euro", text: legame(rata, \.importo), prompt: Text("0,00"))
+                .accessibilityLabel("Importo in euro")
                 .keyboardType(.decimalPad)
                 .focused($campo, equals: .importo(rata.id))
         }
