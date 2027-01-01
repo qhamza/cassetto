@@ -128,6 +128,7 @@ struct ModuloBollettaView: View {
             let manca = tentato && modulo.problemi.contains(.fornitoreMancante)
             casella("Fornitore", problema: manca ? .fornitoreMancante : nil) {
                 TextField("Fornitore", text: $modulo.fornitore, prompt: Text("Chi chiede il pagamento"))
+                    .accessibilityLabel("Fornitore")
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .focused($campo, equals: .fornitore)

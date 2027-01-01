@@ -118,11 +118,16 @@ final class PercorsiTests: XCTestCase {
     }
 
     private func verifica(_ elemento: XCUIElement, riga: UInt = #line) {
-        XCTAssertTrue(elemento.waitForExistence(timeout: 10), "Manca \(elemento)", line: riga)
+        XCTAssertTrue(elemento.waitForExistence(timeout: 10), "Manca \(elemento). \(schermata)", line: riga)
     }
 
     private func verificaAssente(_ elemento: XCUIElement, riga: UInt = #line) {
         XCTAssertTrue(elemento.waitForNonExistence(timeout: 10), "C'è ancora \(elemento)", line: riga)
+    }
+
+    /// Gli elementi presenti, su una riga sola: nel log della build è l'unico modo di vedere la schermata.
+    private var schermata: String {
+        XCUIApplication().debugDescription.replacing("\n", with: " ¦ ")
     }
 }
 
