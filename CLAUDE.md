@@ -18,4 +18,5 @@ L'app si compila solo su GitHub Actions: qui non ci sono né Swift né Xcode. Og
 
 - **Log**: `gh api repos/qhamza/cassetto/actions/jobs/<job-id>/logs`
 - **IPA e screenshot**: ogni build riuscita su `main` li pubblica nella Release `ultima-build`. Trova gli id con `gh api repos/qhamza/cassetto/releases/tags/ultima-build --jq '.name, (.assets[] | "\(.id) \(.name)")'` e scarica con `gh api -H 'Accept: application/octet-stream' repos/qhamza/cassetto/releases/assets/<id> > <file>`. Controlla che il numero di build sia quello atteso.
+- **Test**: le regole si provano in `CassettoTests`, passando solo dall'Archivio. `CassettoUITests` prova nel simulatore i percorsi principali di ogni ticket, al posto della prova a mano sull'iPhone. Alla persona chiedi solo ciò che il simulatore non può verificare (fotocamera, Face ID vero, notifiche ad app chiusa, firma), raggruppando più ticket in una sola installazione.
 - Gli artifact delle Actions non sono scaricabili dalle sessioni cloud.

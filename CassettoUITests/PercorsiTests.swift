@@ -1,0 +1,146 @@
+import XCTest
+
+/// I percorsi che altrimenti andrebbero provati a mano sull'iPhone. Le regole si provano in `CassettoTests`.
+@MainActor
+final class PercorsiTests: XCTestCase {
+    // MARK: Da un Archivio vuoto
+
+    func testUnaBollettaInseritaAManoSiRitrovaDopoIlRiavvio() {
+        let prova = ["-archivioDiProva", UUID().uuidString]
+        var app = avvia(prova)
+        verifica(app.testo("Niente da pagare"))
+
+        tocca(app.pulsante("Aggiungi una bolletta"))
+        scrivi("Luce Prova", in: app.textFields["Fornitore"])
+        scrivi("92,40", in: app.textFields["Importo in euro"])
+        tocca(app.pulsante("Scadenza"))
+        tocca(app.pulsante("Scade oggi"))
+        tocca(app.pulsante("Salva bolletta"))
+        verifica(app.pulsante(cheIniziaCon: "Luce Prova, 92,40"))
+
+        app.terminate()
+        app = avvia(prova)
+        verifica(app.pulsante(cheIniziaCon: "Luce Prova, 92,40"))
+    }
+
+    func testIlModuloIncompletoDiceCheCosaMancaESiPuoScartare() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString])
+        tocca(app.pulsante("Aggiungi una bolletta"))
+        tocca(app.pulsante("Salva bolletta"))
+        verifica(app.testo("Scrivi chi chiede il pagamento."))
+        verifica(app.testo("Scrivi l'importo."))
+        verifica(app.testo("Scegli la scadenza."))
+
+        scrivi("Luce Prova", in: app.textFields["Fornitore"])
+        verificaAssente(app.testo("Scrivi chi chiede il pagamento."))
+
+        tocca(app.pulsante("Annulla"))
+        tocca(app.pulsante("Scarta"))
+        verifica(app.testo("Niente da pagare"))
+    }
+
+    // MARK: Dai dati inventati, dove oggi è l'8 gennaio 2027
+
+    func testSegnarePagataDallaListaSiPuoAnnullare() {
+        let app = avvia(["-datiInventati"])
+        let segnaPagata = app.pulsante("Segna pagata: Acque Nord")
+        tocca(segnaPagata)
+        verificaAssente(segnaPagata)
+
+        tocca(app.pulsante("Annulla"))
+        verifica(segnaPagata)
+    }
+
+    func testUnaRataSiPagaESiRiportaANonPagataDalDettaglio() {
+        let app = avvia(["-datiInventati"])
+        tocca(app.pulsante(cheIniziaCon: "Condominio, Rata 1 di 3"))
+        tocca(app.pulsante("Segna rata 1 pagata"))
+        tocca(app.pulsante("Bonifico"))
+        tocca(app.pulsante("Conferma il pagamento"))
+        verifica(app.pulsante("Segna rata 2 pagata"))
+
+        tocca(app.pulsante("Pagata, bonifico"))
+        tocca(app.pulsante("Riporta a non pagata"))
+        verifica(app.pulsante("Segna rata 1 pagata"))
+    }
+
+    func testUnAddebitoConfermatoRestaNellArchivio() {
+        let app = avvia(["-datiInventati"])
+        let conferma = app.pulsante("Conferma l'addebito: Assicurazione")
+        tocca(conferma)
+        verificaAssente(conferma)
+
+        tocca(app.pulsante("Archivio"))
+        let riga = app.pulsante(cheIniziaCon: "Assicurazione")
+        verifica(riga)
+        XCTAssertTrue(riga.label.contains("Pagata il 8 gennaio 2027"), riga.label)
+    }
+
+    func testUnaModificaSiVedeNelDettaglio() {
+        let app = avvia(["-datiInventati"])
+        tocca(app.pulsante(cheIniziaCon: "Acque Nord"))
+        tocca(app.pulsante("Modifica"))
+        tocca(app.pulsante("Salute"))
+        tocca(app.pulsante("Salva modifiche"))
+        verifica(app.pulsante("Modifica"))
+        verifica(app.testo(cheContiene: "Salute"))
+    }
+
+    func testUnFornitoreSuggeritoProponeLaSuaCategoria() {
+        let app = avvia(["-datiInventati"])
+        tocca(app.pulsante("Aggiungi una bolletta"))
+        let fornitore = app.textFields["Fornitore"]
+        scrivi("Bollo", in: fornitore)
+        tocca(app.pulsante("Bollo auto"))
+        XCTAssertEqual(fornitore.value as? String, "Bollo auto")
+        XCTAssertTrue(app.buttons["Auto"].isSelected)
+    }
+
+    // MARK: Azioni
+
+    private func avvia(_ argomenti: [String]) -> XCUIApplication {
+        // Dopo il primo passo fallito gli altri darebbero solo errori a catena.
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = argomenti + ["-AppleLanguages", "(it)", "-AppleLocale", "it_IT"]
+        app.launch()
+        return app
+    }
+
+    private func tocca(_ elemento: XCUIElement, riga: UInt = #line) {
+        verifica(elemento, riga: riga)
+        elemento.tap()
+    }
+
+    private func scrivi(_ testo: String, in campo: XCUIElement, riga: UInt = #line) {
+        tocca(campo, riga: riga)
+        campo.typeText(testo)
+    }
+
+    private func verifica(_ elemento: XCUIElement, riga: UInt = #line) {
+        XCTAssertTrue(elemento.waitForExistence(timeout: 10), "Manca \(elemento)", line: riga)
+    }
+
+    private func verificaAssente(_ elemento: XCUIElement, riga: UInt = #line) {
+        XCTAssertTrue(elemento.waitForNonExistence(timeout: 10), "C'è ancora \(elemento)", line: riga)
+    }
+}
+
+private extension XCUIApplication {
+    /// Cerca una parte dell'etichetta: le icone possono aggiungervi la propria descrizione.
+    func pulsante(_ testo: String) -> XCUIElement {
+        buttons.matching(NSPredicate(format: "label CONTAINS %@", testo)).firstMatch
+    }
+
+    func pulsante(cheIniziaCon testo: String) -> XCUIElement {
+        buttons.matching(NSPredicate(format: "label BEGINSWITH %@", testo)).firstMatch
+    }
+
+    func testo(_ testo: String) -> XCUIElement {
+        staticTexts.matching(NSPredicate(format: "label == %@", testo)).firstMatch
+    }
+
+    func testo(cheContiene testo: String) -> XCUIElement {
+        staticTexts.matching(NSPredicate(format: "label CONTAINS %@", testo)).firstMatch
+    }
+}
