@@ -22,7 +22,7 @@ final class Archivio {
         adesso: @escaping () -> Date = { Date() }
     ) throws {
         try FileManager.default.createDirectory(at: memoria, withIntermediateDirectories: true)
-        let schema = Schema(versionedSchema: SchemaV1.self)
+        let schema = Schema(versionedSchema: SchemaV2.self)
         let contenitore = try ModelContainer(
             for: schema,
             migrationPlan: PianoDiMigrazione.self,
@@ -45,6 +45,14 @@ final class Archivio {
         DaPagare(bollette, oggi: oggi)
     }
 
+    /// Tutte le Bollette, Pagate o no, da quella con la scadenza più lontana.
+    var tutteLeBollette: [Bolletta] {
+        bollette.sorted {
+            ($1.rate.last?.scadenza.codice ?? 0, $0.fornitore, $0.id.uuidString)
+                < ($0.rate.last?.scadenza.codice ?? 0, $1.fornitore, $1.id.uuidString)
+        }
+    }
+
     func bolletta(_ id: Bolletta.ID) -> Bolletta? {
         bollette.first { $0.id == id }
     }
@@ -57,9 +65,6 @@ final class Archivio {
         try scrivi {
             let elemento = ElementoSalvato(id: id, tipo: .bolletta, modificatoIl: adesso())
             contesto.insert(elemento)
-            let rata = RataSalvata(id: UUID(), centesimi: dati.centesimi, scadenza: dati.scadenza.codice)
-            contesto.insert(rata)
-            elemento.rate.append(rata)
             try applica(dati, a: elemento)
         }
         return id
@@ -70,15 +75,14 @@ final class Archivio {
         bolletta(id).map(ModuloBolletta.init)
     }
 
-    /// Sostituisce i dati di una Bolletta. Identificativi e pagamento restano gli stessi.
+    /// Sostituisce i dati di una Bolletta. Le Rate ancora nel modulo conservano identificativo e pagamento,
+    /// quelle tolte dal modulo vengono eliminate.
     func modifica(_ id: Bolletta.ID, con modulo: ModuloBolletta) throws {
         let dati = try DatiBolletta(modulo)
         try scrivi {
-            guard let elemento = try elementi().first(where: { $0.id == id }), let rata = elemento.rate.min(by: { $0.scadenza < $1.scadenza }) else {
+            guard let elemento = try elementi().first(where: { $0.id == id }) else {
                 throw ElementoInesistente()
             }
-            rata.centesimi = dati.centesimi
-            rata.scadenza = dati.scadenza.codice
             try applica(dati, a: elemento)
             elemento.modificatoIl = adesso()
         }
@@ -87,7 +91,15 @@ final class Archivio {
     /// Registra il pagamento con la data di oggi. Una Rata già Pagata conserva la sua data.
     func segnaPagata(_ rata: Rata.ID) throws {
         aggiornaOggi()
-        try cambiaPagamento(di: rata) { $0 ?? oggi }
+        try cambiaPagamento(di: rata) { $0 ?? Pagamento(data: oggi) }
+    }
+
+    /// Registra il pagamento con data e metodo scelti dalla persona, o corregge quello già registrato.
+    /// Un giorno futuro lancia `DataDiPagamentoFutura`.
+    func registra(_ pagamento: Pagamento, per rata: Rata.ID) throws {
+        aggiornaOggi()
+        guard pagamento.data <= oggi else { throw DataDiPagamentoFutura() }
+        try cambiaPagamento(di: rata) { _ in pagamento }
     }
 
     func annullaPagamento(_ rata: Rata.ID) throws {
@@ -126,6 +138,29 @@ final class Archivio {
         elemento.periodo = dati.periodo
         elemento.numero = dati.numero
         elemento.note = dati.note
+        elemento.addebitoAutomatico = dati.addebitoAutomatico
+        applica(dati.rate, a: elemento)
+    }
+
+    private func applica(_ rate: [DatiRata], a elemento: ElementoSalvato) {
+        let precedenti = elemento.rate
+        var conservate: Set<UUID> = []
+        for dati in rate {
+            if let rata = precedenti.first(where: { $0.id == dati.id }) {
+                rata.centesimi = dati.centesimi
+                rata.scadenza = dati.scadenza.codice
+                conservate.insert(rata.id)
+            } else {
+                // L'identificativo del modulo non basta: lo stesso modulo può essere salvato due volte.
+                let rata = RataSalvata(id: UUID(), centesimi: dati.centesimi, scadenza: dati.scadenza.codice)
+                contesto.insert(rata)
+                elemento.rate.append(rata)
+            }
+        }
+        for rata in precedenti where !conservate.contains(rata.id) {
+            elemento.rate.removeAll { $0 === rata }
+            contesto.delete(rata)
+        }
     }
 
     /// Il Fornitore con questo nome, creato se è la prima volta che compare.
@@ -145,13 +180,15 @@ final class Archivio {
         return nuovo
     }
 
-    private func cambiaPagamento(di id: Rata.ID, _ nuovaData: (Giorno?) -> Giorno?) throws {
+    private func cambiaPagamento(di id: Rata.ID, _ cambia: (Pagamento?) -> Pagamento?) throws {
         try scrivi {
             for elemento in try elementi() {
                 guard let rata = elemento.rate.first(where: { $0.id == id }) else { continue }
-                let nuova = nuovaData(rata.pagataIl.map(Giorno.init(codice:)))?.codice
-                if nuova != rata.pagataIl {
-                    rata.pagataIl = nuova
+                let attuale = Pagamento(rata)
+                let nuovo = cambia(attuale)
+                if nuovo != attuale {
+                    rata.pagataIl = nuovo?.data.codice
+                    rata.metodo = nuovo?.metodo?.rawValue
                     elemento.modificatoIl = adesso()
                 }
                 return
@@ -194,6 +231,9 @@ final class Archivio {
 /// L'elemento richiesto non è più nell'Archivio.
 struct ElementoInesistente: Error {}
 
+/// Un pagamento si registra quando è avvenuto, non prima.
+struct DataDiPagamentoFutura: Error {}
+
 private struct FornitoreNoto {
     let nome: String
     let categoria: Categoria?
@@ -211,14 +251,24 @@ private extension ModuloBolletta {
     init(_ bolletta: Bolletta) {
         self.init(
             fornitore: bolletta.fornitore,
-            importo: bolletta.rate.first?.importo.formatted(
-                .number.precision(.fractionLength(2)).grouping(.never).locale(.italiana)
-            ) ?? "",
-            scadenza: bolletta.rate.first?.scadenza,
+            rate: bolletta.rate.map(ModuloRata.init),
+            addebitoAutomatico: bolletta.addebitoAutomatico,
             categoria: bolletta.categoria,
             periodo: bolletta.periodo ?? "",
             numero: bolletta.numero ?? "",
             note: bolletta.note ?? ""
+        )
+    }
+}
+
+private extension ModuloRata {
+    init(_ rata: Rata) {
+        self.init(
+            id: rata.id,
+            importo: rata.importo.formatted(
+                .number.precision(.fractionLength(2)).grouping(.never).locale(.italiana)
+            ),
+            scadenza: rata.scadenza
         )
     }
 }
@@ -232,7 +282,11 @@ private extension Bolletta {
             periodo: salvata.periodo,
             numero: salvata.numero,
             note: salvata.note,
-            rate: salvata.rate.map(Rata.init).sorted { $0.scadenza < $1.scadenza },
+            addebitoAutomatico: salvata.addebitoAutomatico,
+            // A pari scadenza conta l'identificativo: "Rata 1" resta la stessa a ogni lettura.
+            rate: salvata.rate.map(Rata.init).sorted {
+                ($0.scadenza, $0.id.uuidString) < ($1.scadenza, $1.id.uuidString)
+            },
             modificataIl: salvata.modificatoIl
         )
     }
@@ -244,7 +298,14 @@ private extension Rata {
             id: salvata.id,
             importo: Decimal(salvata.centesimi) / 100,
             scadenza: Giorno(codice: salvata.scadenza),
-            pagataIl: salvata.pagataIl.map(Giorno.init(codice:))
+            pagamento: Pagamento(salvata)
         )
+    }
+}
+
+private extension Pagamento {
+    init?(_ salvata: RataSalvata) {
+        guard let data = salvata.pagataIl else { return nil }
+        self.init(data: Giorno(codice: data), metodo: salvata.metodo.flatMap(MetodoDiPagamento.init))
     }
 }

@@ -47,4 +47,48 @@ struct PagamentoTests {
         try archivio.segnaPagata(rata.id)
         #expect(archivio.bolletta(id)?.rate.first?.pagataIl == Giorno(2027, 1, 8))
     }
+
+    @Test func siRegistraUnPagamentoPassatoConIlMetodo() throws {
+        let archivio = try prova.apri()
+        let id = try archivio.salva(.prova())
+        let rata = try #require(archivio.bolletta(id)?.rate.first)
+        let pagamento = Pagamento(data: Giorno(2027, 1, 3), metodo: .bonifico)
+        try archivio.registra(pagamento, per: rata.id)
+
+        for letto in [archivio, try prova.apri()] {
+            #expect(letto.bolletta(id)?.rate.first?.pagamento == pagamento)
+            #expect(letto.daPagare.gruppi.isEmpty)
+        }
+
+        // Si può correggere, anche togliendo il metodo.
+        try archivio.registra(Pagamento(data: Giorno(2027, 1, 4)), per: rata.id)
+        #expect(try prova.apri().bolletta(id)?.rate.first?.pagamento == Pagamento(data: Giorno(2027, 1, 4)))
+    }
+
+    @Test func unPagamentoFuturoNonSiRegistra() throws {
+        let archivio = try prova.apri()
+        let id = try archivio.salva(.prova())
+        let rata = try #require(archivio.bolletta(id)?.rate.first)
+        #expect(throws: DataDiPagamentoFutura.self) {
+            try archivio.registra(Pagamento(data: Giorno(2027, 1, 9)), per: rata.id)
+        }
+        #expect(archivio.bolletta(id)?.rate == [rata])
+    }
+
+    @Test func riportataANonPagataGiorniDopoTornaNelGruppoGiusto() throws {
+        let id = try prova.apri().salva(.aRate([("120", Giorno(2027, 1, 15)), ("120", Giorno(2027, 4, 15))]))
+        let rata = try #require(try prova.apri().bolletta(id)?.rate.first)
+        try prova.apri().registra(Pagamento(data: Giorno(2027, 1, 8), metodo: .carta), per: rata.id)
+
+        prova.adesso = Giorno(2027, 1, 20).istante(in: prova.calendario)
+        let archivio = try prova.apri()
+        #expect(archivio.daPagare.gruppi.map(\.urgenza) == [.piuAvanti])
+        try archivio.annullaPagamento(rata.id)
+
+        for letto in [archivio, try prova.apri()] {
+            #expect(letto.daPagare.gruppi.map(\.urgenza) == [.scadute, .piuAvanti])
+            // Senza data né metodo, come prima del pagamento.
+            #expect(letto.daPagare.gruppi.first?.righe.map(\.rata) == [rata])
+        }
+    }
 }

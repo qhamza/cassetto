@@ -86,7 +86,8 @@ private struct RigaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
-                "\(riga.fornitore), \(riga.rata.importo.inEuro), \(riga.stato), \(riga.rata.scadenza.esteso)"
+                [riga.fornitore, riga.etichettaRata, riga.rata.importo.inEuro, riga.stato, riga.rata.scadenza.esteso]
+                    .compactMap(\.self).joined(separator: ", ")
             )
 
             Button(action: segnaPagata) {
@@ -98,7 +99,10 @@ private struct RigaView: View {
             }
             .buttonStyle(.plain)
             .padding(.trailing, 8)
-            .accessibilityLabel("Segna pagata: \(riga.fornitore)")
+            .accessibilityLabel(
+                "\(riga.chiedeConferma ? "Conferma l'addebito" : "Segna pagata"): "
+                    + [riga.fornitore, riga.etichettaRata].compactMap(\.self).joined(separator: ", ")
+            )
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -120,7 +124,12 @@ private struct RigaView: View {
         return disposizione {
             VStack(alignment: .leading, spacing: 2) {
                 Text(riga.fornitore).font(.body.weight(.semibold))
-                Text(riga.stato).font(.footnote).foregroundStyle(Color.testoSecondario)
+                if let rata = riga.etichettaRata {
+                    Text(rata).font(.footnote).foregroundStyle(Color.testoSecondario)
+                }
+                Text(riga.stato)
+                    .font(.footnote.weight(riga.chiedeConferma ? .semibold : .regular))
+                    .foregroundStyle(riga.chiedeConferma ? Color.accento : .testoSecondario)
                 if dimensione.isAccessibilitySize {
                     Text(riga.rata.scadenza.esteso).font(.footnote).foregroundStyle(Color.testoSecondario)
                 }

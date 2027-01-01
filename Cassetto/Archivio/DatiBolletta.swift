@@ -3,8 +3,9 @@ import Foundation
 /// I dati di un modulo che ha superato i controlli.
 struct DatiBolletta {
     let fornitore: String
-    let centesimi: Int
-    let scadenza: Giorno
+    /// Almeno una.
+    let rate: [DatiRata]
+    let addebitoAutomatico: Bool
     let categoria: Categoria?
     let periodo: String?
     let numero: String?
@@ -16,6 +17,38 @@ struct DatiBolletta {
         let fornitore = modulo.fornitore.pulito
         if fornitore == nil { problemi.insert(.fornitoreMancante) }
 
+        var rate: [DatiRata] = []
+        // Senza Rate mancano importo e scadenza, come in una Rata vuota.
+        for rata in modulo.rate.isEmpty ? [ModuloRata()] : modulo.rate {
+            do {
+                rate.append(try DatiRata(rata))
+            } catch {
+                problemi.formUnion(error.problemi)
+            }
+        }
+
+        guard let fornitore, problemi.isEmpty else {
+            throw ModuloNonValido(problemi: problemi)
+        }
+        self.fornitore = fornitore
+        self.rate = rate
+        addebitoAutomatico = modulo.addebitoAutomatico
+        categoria = modulo.categoria
+        periodo = modulo.periodo.pulito
+        numero = modulo.numero.pulito
+        note = modulo.note.pulito
+    }
+}
+
+/// I dati di una Rata che ha superato i controlli.
+struct DatiRata {
+    let id: UUID
+    let centesimi: Int
+    let scadenza: Giorno
+
+    init(_ modulo: ModuloRata) throws(ModuloNonValido) {
+        var problemi: Set<ModuloNonValido.Problema> = []
+
         let importo = modulo.importo.pulito
         let centesimi = importo.flatMap(Self.centesimi)
         if importo == nil {
@@ -26,16 +59,12 @@ struct DatiBolletta {
 
         if modulo.scadenza == nil { problemi.insert(.scadenzaMancante) }
 
-        guard let fornitore, let centesimi, let scadenza = modulo.scadenza else {
+        guard let centesimi, let scadenza = modulo.scadenza else {
             throw ModuloNonValido(problemi: problemi)
         }
-        self.fornitore = fornitore
+        id = modulo.id
         self.centesimi = centesimi
         self.scadenza = scadenza
-        categoria = modulo.categoria
-        periodo = modulo.periodo.pulito
-        numero = modulo.numero.pulito
-        note = modulo.note.pulito
     }
 
     /// Legge un importo scritto a mano, con virgola o punto. Se è ambiguo restituisce `nil`
@@ -70,6 +99,18 @@ extension ModuloBolletta {
     var problemi: Set<ModuloNonValido.Problema> {
         do {
             _ = try DatiBolletta(self)
+            return []
+        } catch {
+            return error.problemi
+        }
+    }
+}
+
+extension ModuloRata {
+    /// Che cosa correggere in questa Rata; vuoto se è pronta.
+    var problemi: Set<ModuloNonValido.Problema> {
+        do {
+            _ = try DatiRata(self)
             return []
         } catch {
             return error.problemi

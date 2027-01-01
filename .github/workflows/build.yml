@@ -45,6 +45,9 @@ jobs:
           }
           scatta screenshot-dettaglio dettaglio
           scatta screenshot-modulo modulo
+          scatta screenshot-rate rate
+          scatta screenshot-pagamento pagamento
+          scatta screenshot-archivio archivio
           xcrun simctl ui "$SIMULATOR" content_size accessibility-large
           scatta screenshot-testo-grande daPagare
           xcrun simctl ui "$SIMULATOR" content_size large

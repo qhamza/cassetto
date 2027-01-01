@@ -21,6 +21,12 @@ struct DaPagare: Equatable, Sendable {
         let bolletta: Bolletta.ID
         let fornitore: String
         let rata: Rata
+        /// Per esempio 1 in "Rata 1 di 3".
+        let numero: Int
+        let totaleRate: Int
+        let addebitoAutomatico: Bool
+        /// La persona deve dire se l'Addebito automatico è avvenuto.
+        let chiedeConferma: Bool
         /// Negativo se la Rata è Scaduta, zero se scade oggi.
         let giorniMancanti: Int
         var id: Rata.ID { rata.id }
@@ -31,11 +37,15 @@ extension DaPagare {
     init(_ bollette: [Bolletta], oggi: Giorno) {
         let righe = bollette
             .flatMap { bolletta in
-                bolletta.rate.filter { $0.pagataIl == nil }.map { rata in
+                bolletta.rate.enumerated().filter { $0.element.pagataIl == nil }.map { indice, rata in
                     Riga(
                         bolletta: bolletta.id,
                         fornitore: bolletta.fornitore,
                         rata: rata,
+                        numero: indice + 1,
+                        totaleRate: bolletta.rate.count,
+                        addebitoAutomatico: bolletta.addebitoAutomatico,
+                        chiedeConferma: bolletta.chiedeConferma(rata, al: oggi),
                         giorniMancanti: oggi.giorni(finoA: rata.scadenza)
                     )
                 }
