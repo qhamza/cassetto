@@ -85,7 +85,7 @@ struct DettaglioView: View {
 
     private func azione(_ bolletta: Bolletta, _ rata: Rata) -> String {
         let chiedeConferma = bolletta.chiedeConferma(rata, al: archivio.oggi)
-        guard bolletta.rate.count > 1, let numero = bolletta.numero(di: rata.id) else {
+        guard bolletta.rate.count > 1, let numero = bolletta.posizione(di: rata.id) else {
             return chiedeConferma ? "Conferma l'addebito" : "Segna pagata"
         }
         return chiedeConferma ? "Conferma l'addebito della rata \(numero)" : "Segna rata \(numero) pagata"

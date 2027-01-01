@@ -39,7 +39,7 @@ struct PagamentoView: View {
                     }
 
                     DatePicker(
-                        "Data del pagamento", selection: istante,
+                        "Data del pagamento", selection: $data.istante,
                         in: ...archivio.oggi.istante(in: .delTelefono), displayedComponents: .date
                     )
                     .environment(\.calendar, .delTelefono)
@@ -47,11 +47,9 @@ struct PagamentoView: View {
                     .padding(.vertical, 10)
                     .background(.white, in: .rect(cornerRadius: 18))
 
-                    if !bolletta.addebitoAutomatico {
-                        SceltaView(
-                            "Metodo (facoltativo)", voci: MetodoDiPagamento.allCases, scelta: $metodo, nome: \.nome
-                        )
-                    }
+                    SceltaView(
+                        "Metodo (facoltativo)", voci: MetodoDiPagamento.allCases, scelta: $metodo, nome: \.nome
+                    )
 
                     if rata.pagataIl != nil {
                         Button("Riporta a non pagata") {
@@ -90,14 +88,6 @@ struct PagamentoView: View {
     private var azione: String {
         if rata.pagataIl != nil { return "Salva modifiche" }
         return bolletta.addebitoAutomatico ? "Conferma l'addebito" : "Conferma il pagamento"
-    }
-
-    private var istante: Binding<Date> {
-        Binding {
-            data.istante(in: .delTelefono)
-        } set: {
-            data = Giorno($0, in: .delTelefono)
-        }
     }
 
     private func salva(_ modifica: () throws -> Void) {

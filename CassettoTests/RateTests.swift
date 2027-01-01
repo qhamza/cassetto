@@ -77,6 +77,13 @@ struct RateTests {
         }
     }
 
+    @Test func ilModuloSommaLeRateSoloSeGliImportiSonoLeggibili() {
+        var modulo = treRate
+        #expect(modulo.totale == Decimal(string: "330.50"))
+        modulo.rate[1].importo = ""
+        #expect(modulo.totale == nil)
+    }
+
     @Test func ogniRataRichiedeImportoEScadenza() throws {
         let archivio = try prova.apri()
         var modulo = treRate

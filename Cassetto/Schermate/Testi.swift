@@ -37,13 +37,13 @@ extension DaPagare.Urgenza {
 extension Bolletta {
     /// Per esempio "Rata 1 di 3"; assente se la Bolletta non è divisa.
     func etichetta(di rata: Rata) -> String? {
-        guard rate.count > 1, let numero = numero(di: rata.id) else { return nil }
+        guard rate.count > 1, let numero = posizione(di: rata.id) else { return nil }
         return "Rata \(numero) di \(rate.count)"
     }
 
     /// Per esempio "Condominio, rata 1", oppure solo il Fornitore se la Bolletta non è divisa.
     func nome(di rata: Rata) -> String {
-        guard rate.count > 1, let numero = numero(di: rata.id) else { return fornitore }
+        guard rate.count > 1, let numero = posizione(di: rata.id) else { return fornitore }
         return "\(fornitore), rata \(numero)"
     }
 

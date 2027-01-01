@@ -49,7 +49,7 @@ struct Bolletta: Identifiable, Hashable, Sendable {
     var totale: Decimal { rate.reduce(0) { $0 + $1.importo } }
 
     /// La posizione di una Rata tra quelle della Bolletta, a partire da 1.
-    func numero(di rata: Rata.ID) -> Int? {
+    func posizione(di rata: Rata.ID) -> Int? {
         rate.firstIndex { $0.id == rata }.map { $0 + 1 }
     }
 

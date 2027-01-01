@@ -34,6 +34,17 @@ struct StilePrincipale: ButtonStyle {
     }
 }
 
+extension Binding where Value == Giorno {
+    /// Lo stesso giorno nella forma richiesta dai calendari di sistema.
+    var istante: Binding<Date> {
+        Binding<Date> {
+            wrappedValue.istante(in: .delTelefono)
+        } set: {
+            wrappedValue = Giorno($0, in: .delTelefono)
+        }
+    }
+}
+
 /// Due righe a sinistra e due a destra; con il testo molto grande vanno tutte una sotto l'altra.
 struct RigaDoppia: View {
     let titolo: String

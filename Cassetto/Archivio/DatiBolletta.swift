@@ -69,7 +69,7 @@ struct DatiRata {
 
     /// Legge un importo scritto a mano, con virgola o punto. Se è ambiguo restituisce `nil`
     /// invece di indovinare: "12,345" potrebbe essere 12 o 12 mila euro.
-    private static func centesimi(_ testo: String) -> Int? {
+    static func centesimi(_ testo: String) -> Int? {
         let cifre = testo.filter { !$0.isWhitespace && $0 != "€" }
         let forme = [
             #"^[0-9]*([.,][0-9]{1,2})?$"#,
@@ -103,6 +103,16 @@ extension ModuloBolletta {
         } catch {
             return error.problemi
         }
+    }
+
+    /// La somma delle Rate, se tutti gli importi si leggono.
+    var totale: Decimal? {
+        var centesimi = 0
+        for rata in rate {
+            guard let importo = DatiRata.centesimi(rata.importo) else { return nil }
+            centesimi += importo
+        }
+        return Decimal(centesimi) / 100
     }
 }
 

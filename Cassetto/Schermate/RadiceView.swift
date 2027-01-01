@@ -69,6 +69,10 @@ struct RadiceView: View {
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { recente = nil }
         }
+        .onChange(of: percorso) {
+            // Dal dettaglio il pagamento può cambiare: "Annulla" non deve cancellare la correzione.
+            recente = nil
+        }
         .onChange(of: fase) {
             if fase == .active { archivio.aggiornaOggi() }
         }

@@ -18,6 +18,8 @@ struct ModuloBollettaView: View {
     @State private var tentato = false
     /// La Rata di cui si sta scegliendo la scadenza.
     @State private var calendarioAperto: ModuloRata.ID?
+    /// Una Rata già Pagata da togliere solo dopo la conferma.
+    @State private var daConfermare: ModuloRata.ID?
     @State private var erroreDiSalvataggio = false
     @State private var confermaChiusura = false
     @FocusState private var campo: Campo?
@@ -42,6 +44,16 @@ struct ModuloBollettaView: View {
         .alert("Bolletta non salvata", isPresented: $erroreDiSalvataggio) {
         } message: {
             Text("I dati che hai scritto sono ancora qui. Riprova.")
+        }
+        .alert(
+            "Togliere una rata già pagata?",
+            isPresented: Binding { daConfermare != nil } set: { if !$0 { daConfermare = nil } },
+            presenting: daConfermare
+        ) { id in
+            Button("Togli", role: .destructive) { togli(id) }
+            Button("Annulla", role: .cancel) {}
+        } message: { _ in
+            Text("Salvando si perde anche la data del pagamento.")
         }
     }
 
@@ -156,7 +168,9 @@ struct ModuloBollettaView: View {
                     HStack {
                         Text("Rata \(indice + 1)").font(.headline).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Button("Togli") { togli(rata.id) }
+                        Button("Togli") {
+                            if pagata(rata.id) { daConfermare = rata.id } else { togli(rata.id) }
+                        }
                             .foregroundStyle(Color.scaduto)
                             .frame(minWidth: 44, minHeight: 44)
                             .accessibilityLabel("Togli la rata \(indice + 1)")
@@ -166,6 +180,14 @@ struct ModuloBollettaView: View {
                 scadenza(rata)
             }
             .id(rata.id)
+        }
+        if modulo.rate.count > 1, let totale = modulo.totale {
+            HStack {
+                Text("Totale delle rate").foregroundStyle(Color.testoSecondario)
+                Spacer()
+                Text(totale.inEuro).fontWeight(.semibold).monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
         }
         Button {
             campo = nil
@@ -179,6 +201,10 @@ struct ModuloBollettaView: View {
                 .background(Color.accentoTenue, in: .rect(cornerRadius: 14))
         }
         .buttonStyle(.plain)
+    }
+
+    private func pagata(_ id: ModuloRata.ID) -> Bool {
+        esistente.flatMap(archivio.bolletta)?.rate.first { $0.id == id }?.pagataIl != nil
     }
 
     private func togli(_ id: ModuloRata.ID) {
@@ -249,11 +275,12 @@ struct ModuloBollettaView: View {
     }
 
     private func istante(_ scadenza: Binding<Giorno?>) -> Binding<Date> {
-        Binding {
-            (scadenza.wrappedValue ?? archivio.oggi).istante(in: .delTelefono)
+        let giorno = Binding<Giorno> {
+            scadenza.wrappedValue ?? archivio.oggi
         } set: {
-            scadenza.wrappedValue = Giorno($0, in: .delTelefono)
+            scadenza.wrappedValue = $0
         }
+        return giorno.istante
     }
 
     private var categoria: Binding<Categoria?> {
