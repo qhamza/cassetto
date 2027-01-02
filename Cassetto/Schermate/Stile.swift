@@ -49,7 +49,7 @@ extension Binding where Value == Giorno {
 struct RigaDoppia: View {
     let titolo: String
     let sottotitolo: String
-    let valore: String
+    var valore: String?
     let stato: String
     let inEvidenza: Bool
 
@@ -68,7 +68,7 @@ struct RigaDoppia: View {
             .multilineTextAlignment(.leading)
             if !grande { Spacer(minLength: 0) }
             VStack(alignment: grande ? .leading : .trailing, spacing: 2) {
-                Text(valore).fontWeight(.semibold).monospacedDigit()
+                if let valore { Text(valore).fontWeight(.semibold).monospacedDigit() }
                 Text(stato)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(inEvidenza ? Color.accento : .testoSecondario)

@@ -7,6 +7,7 @@ struct DettaglioView: View {
     @State private var modifica = false
     /// La Rata di cui si sta registrando o correggendo il pagamento.
     @State private var inPagamento: Rata?
+    @State private var originaleAperto: Originale?
 
     var body: some View {
         if let bolletta = archivio.bolletta(id) {
@@ -27,6 +28,7 @@ struct DettaglioView: View {
                     Text(stato(bolletta)).foregroundStyle(Color.testoSecondario)
                 }
                 if bolletta.rate.count > 1 || bolletta.pagata { rate(bolletta) }
+                if let originale = bolletta.originale { rigaOriginale(originale) }
                 dati(bolletta)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,12 +55,16 @@ struct DettaglioView: View {
         .sheet(item: $inPagamento) { rata in
             PagamentoView(archivio: archivio, bolletta: bolletta, rata: rata)
         }
+        .fullScreenCover(item: $originaleAperto) { originale in
+            OriginaleView(originale: originale, nome: bolletta.fornitore)
+        }
         #if DEBUG
         .onAppear {
             guard DatiInventati.richiesti else { return }
             switch DatiInventati.schermata {
             case .pagamento: inPagamento = bolletta.prossimaRata
             case .rate: modifica = true
+            case .originale: originaleAperto = bolletta.originale
             default: break
             }
         }
@@ -126,6 +132,30 @@ struct DettaglioView: View {
         }
         if bolletta.chiedeConferma(rata, al: archivio.oggi) { return "Addebito avvenuto?" }
         return rata.scaduta(al: archivio.oggi) ? "Scaduta" : "Da pagare"
+    }
+
+    private func rigaOriginale(_ originale: Originale) -> some View {
+        Button { originaleAperto = originale } label: {
+            HStack(spacing: 14) {
+                Image(systemName: originale.formato == .pdf ? "doc" : "photo")
+                    .font(.title2)
+                    .foregroundStyle(Color.accento)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Documento originale").fontWeight(.semibold)
+                    Text(originale.descrizione).font(.footnote).foregroundStyle(Color.testoSecondario)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Color.testoSecondario).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 68)
+            .background(.white, in: .rect(cornerRadius: 18))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder

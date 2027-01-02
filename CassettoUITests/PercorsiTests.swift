@@ -10,7 +10,8 @@ final class PercorsiTests: XCTestCase {
         var app = avvia(prova)
         verifica(app.testo("Niente da pagare"))
 
-        tocca(app.pulsante("Aggiungi una bolletta"))
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Inserisci a mano"))
         scrivi("Luce Prova", in: app.textFields["Fornitore"])
         scrivi("92,40", in: app.textFields["Importo in euro"])
         tocca(app.pulsante("Scadenza"))
@@ -25,7 +26,8 @@ final class PercorsiTests: XCTestCase {
 
     func testIlModuloIncompletoDiceCheCosaMancaESiPuoScartare() {
         let app = avvia(["-archivioDiProva", UUID().uuidString])
-        tocca(app.pulsante("Aggiungi una bolletta"))
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Inserisci a mano"))
         tocca(app.pulsante("Salva bolletta"))
         verifica(app.testo("Scrivi chi chiede il pagamento."))
         verifica(app.testo("Scrivi l'importo."))
@@ -37,6 +39,89 @@ final class PercorsiTests: XCTestCase {
         tocca(app.pulsante("Annulla"))
         tocca(app.pulsante("Scarta"))
         verifica(app.testo("Niente da pagare"))
+    }
+
+    // MARK: Dai documenti
+    // Lo scanner e il selettore dei file sono sostituiti; da ciò che consegnano in poi il codice è quello vero.
+
+    func testUnaScansioneSiCompletaPiuTardi() {
+        let prova = ["-archivioDiProva", UUID().uuidString, "-scansioneDiProva", "3"]
+        var app = avvia(prova)
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Scansiona"))
+        verifica(app.pulsante("Conferma bolletta"))
+        tocca(app.pulsante("Più tardi"))
+        verifica(app.pulsante("1 bolletta da completare"))
+
+        // Anche i dati scritti a metà si ritrovano dopo il riavvio.
+        tocca(app.pulsante("1 bolletta da completare"))
+        scrivi("Luce Prova", in: app.textFields["Fornitore"])
+        tocca(app.pulsante("Più tardi"))
+        verifica(app.pulsante("1 bolletta da completare"))
+        app.terminate()
+        app = avvia(prova)
+        verifica(app.testo("Niente da pagare"))
+        tocca(app.pulsante("1 bolletta da completare"))
+        let fornitore = app.textFields["Fornitore"]
+        verifica(fornitore)
+        XCTAssertEqual(fornitore.value as? String, "Luce Prova")
+
+        // Senza i dati obbligatori non si conferma.
+        tocca(app.pulsante("Conferma bolletta"))
+        verifica(app.testo("Scrivi l'importo."))
+
+        scrivi("92,40", in: app.textFields["Importo in euro"])
+        tocca(app.pulsante("Fine"))
+        tocca(app.pulsante("Scadenza"))
+        tocca(app.pulsante("Scade oggi"))
+        tocca(app.pulsante("Conferma bolletta"))
+        let riga = app.pulsante(cheIniziaCon: "Luce Prova, 92,40")
+        verifica(riga)
+        verificaAssente(app.pulsante("da completare"))
+
+        tocca(riga)
+        tocca(app.pulsante("PDF, 3 pagine"))
+        // Si può condividere solo ciò che si è riusciti ad aprire.
+        verifica(app.pulsante("Condividi"))
+        tocca(app.pulsante("Chiudi"))
+        verifica(app.pulsante("Segna pagata"))
+    }
+
+    func testPiuElementiDaCompletareSiScelgonoDallElenco() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString, "-fileDiProva", "pdf"])
+        for _ in 1...2 {
+            tocca(app.pulsante("Aggiungi"))
+            tocca(app.pulsante("Importa un file"))
+            tocca(app.pulsante("Più tardi"))
+        }
+        tocca(app.pulsante("2 bollette da completare"))
+        tocca(app.pulsante(cheIniziaCon: "Bolletta senza fornitore"))
+        tocca(app.pulsante("Apri il documento"))
+        verifica(app.pulsante("Condividi"))
+        tocca(app.pulsante("Chiudi"))
+        verifica(app.pulsante("Conferma bolletta"))
+    }
+
+    func testUnFileNonSupportatoNonAggiungeNulla() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString, "-fileDiProva", "testo"])
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Importa un file"))
+        verifica(app.testo("Puoi aggiungere solo PDF e immagini."))
+        tocca(app.pulsante("OK"))
+        tocca(app.pulsante("Chiudi"))
+        verifica(app.testo("Niente da pagare"))
+        verificaAssente(app.pulsante("da completare"))
+    }
+
+    func testSenzaPermessoPerLaFotocameraRestanoLeAltreStrade() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString, "-fotocamera", "negata", "-fileDiProva", "pdf"])
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Scansiona"))
+        verifica(app.testo("Fotocamera non attiva"))
+        verifica(app.pulsante("Apri Impostazioni"))
+        tocca(app.pulsante("Non ora"))
+        tocca(app.pulsante("Importa un file"))
+        verifica(app.pulsante("Conferma bolletta"))
     }
 
     // MARK: Dai dati inventati, dove oggi è l'8 gennaio 2027
@@ -88,7 +173,8 @@ final class PercorsiTests: XCTestCase {
 
     func testUnFornitoreSuggeritoProponeLaSuaCategoria() {
         let app = avvia(["-datiInventati"])
-        tocca(app.pulsante("Aggiungi una bolletta"))
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Inserisci a mano"))
         let fornitore = app.textFields["Fornitore"]
         scrivi("Bollo", in: fornitore)
         // Etichetta esatta: sotto il modulo c'è anche la riga "Bollo auto, 186,30 €…".

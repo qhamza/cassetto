@@ -58,6 +58,26 @@ extension Bolletta {
     }
 }
 
+extension DaCompletare {
+    /// Il Fornitore, se è già stato scritto.
+    var nome: String? {
+        let nome = modulo.fornitore.trimmingCharacters(in: .whitespacesAndNewlines)
+        return nome.isEmpty ? nil : nome
+    }
+}
+
+extension Originale {
+    /// Per esempio "PDF, 2 pagine".
+    var descrizione: String {
+        let tipo = switch formato {
+        case .pdf: "PDF"
+        case .immagine: "Immagine"
+        }
+        if formato == .immagine, pagine == 1 { return tipo }
+        return "\(tipo), \(pagine == 1 ? "1 pagina" : "\(pagine) pagine")"
+    }
+}
+
 extension DaPagare.Riga {
     /// Per esempio "Rata 1 di 3"; assente se la Bolletta non è divisa.
     var etichettaRata: String? {
@@ -112,6 +132,16 @@ extension ModuloNonValido.Problema {
         case .importoMancante: "Scrivi l'importo."
         case .importoNonValido: "Scrivi un importo come 92,40."
         case .scadenzaMancante: "Scegli la scadenza."
+        }
+    }
+}
+
+extension OriginaleNonValido {
+    var messaggio: String {
+        switch self {
+        case .illeggibile: "Il file è vuoto o danneggiato."
+        case .protettoDaPassword: "Il PDF è protetto da una password. Salvane una copia senza password e riprova."
+        case .nonSupportato: "Puoi aggiungere solo PDF e immagini."
         }
     }
 }

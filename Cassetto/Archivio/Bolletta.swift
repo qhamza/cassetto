@@ -38,6 +38,8 @@ struct Bolletta: Identifiable, Hashable, Sendable {
     let addebitoAutomatico: Bool
     /// In ordine di scadenza; almeno una.
     let rate: [Rata]
+    /// Assente se la Bolletta è stata inserita a mano.
+    let originale: Originale?
     let modificataIl: Date
 
     /// Una Bolletta è Pagata solo quando lo sono tutte le sue Rate.

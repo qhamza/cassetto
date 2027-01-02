@@ -45,6 +45,7 @@ struct MigrazioneTests {
                 id: rata, importo: Decimal(string: "92.40")!, scadenza: Giorno(2027, 1, 12),
                 pagamento: Pagamento(data: Giorno(2027, 1, 7))
             )],
+            originale: nil,
             modificataIl: prova.adesso
         ))
         #expect(archivio.categoriaProposta(perFornitore: "Energia Viva") == .casa)
@@ -52,5 +53,60 @@ struct MigrazioneTests {
         // E si possono usare con le novità.
         try archivio.registra(Pagamento(data: Giorno(2027, 1, 6), metodo: .carta), per: rata)
         #expect(try prova.apri().bolletta(id)?.rate.first?.pagamento?.metodo == .carta)
+    }
+
+    /// Scrive i dati come faceva la versione 0.3, prima degli Originali e dello stato Da completare.
+    private func scriviVersione2(bolletta: UUID, rate: [UUID]) throws {
+        try FileManager.default.createDirectory(at: prova.cartella, withIntermediateDirectories: true)
+        let schema = Schema(versionedSchema: SchemaV2.self)
+        let contenitore = try ModelContainer(
+            for: schema,
+            configurations: ModelConfiguration(schema: schema, url: prova.cartella.appending(path: "Archivio.store"))
+        )
+        let contesto = ModelContext(contenitore)
+        let elemento = SchemaV2.ElementoSalvato(id: bolletta, tipo: .bolletta, modificatoIl: prova.adesso)
+        contesto.insert(elemento)
+        elemento.addebitoAutomatico = true
+        for (id, scadenza) in zip(rate, [2027_01_05, 2027_02_05]) {
+            let rata = SchemaV2.RataSalvata(id: id, centesimi: 2990, scadenza: scadenza)
+            contesto.insert(rata)
+            if id == rate[0] {
+                rata.pagataIl = 2027_01_05
+                rata.metodo = "carta"
+            }
+            elemento.rate.append(rata)
+        }
+        let fornitore = SchemaV2.FornitoreSalvato(id: UUID(), nome: "Fibra Casa", modificatoIl: prova.adesso)
+        contesto.insert(fornitore)
+        elemento.fornitore = fornitore
+        try contesto.save()
+    }
+
+    @Test func leBolletteGiaPresentiRestanoConfermateESenzaOriginale() async throws {
+        let id = UUID(), rate = [UUID(), UUID()]
+        try scriviVersione2(bolletta: id, rate: rate)
+
+        let archivio = try prova.apri()
+        #expect(archivio.daCompletare.isEmpty)
+        #expect(archivio.bolletta(id) == Bolletta(
+            id: id, fornitore: "Fibra Casa", categoria: nil, periodo: nil, numero: nil, note: nil,
+            addebitoAutomatico: true,
+            rate: [
+                Rata(
+                    id: rate[0], importo: Decimal(string: "29.90")!, scadenza: Giorno(2027, 1, 5),
+                    pagamento: Pagamento(data: Giorno(2027, 1, 5), metodo: .carta)
+                ),
+                Rata(
+                    id: rate[1], importo: Decimal(string: "29.90")!, scadenza: Giorno(2027, 2, 5), pagamento: nil
+                ),
+            ],
+            originale: nil,
+            modificataIl: prova.adesso
+        ))
+
+        // E si possono aggiungere i primi documenti.
+        try await archivio.aggiungi(DocumentiInventati.pdf(pagine: 1))
+        #expect(try prova.apri().daCompletare.count == 1)
+        #expect(try prova.apri().bolletta(id)?.rate.count == 2)
     }
 }

@@ -9,7 +9,11 @@ struct CassettoApp: App {
             Group {
                 switch apertura {
                 case .success(let archivio):
+                    #if DEBUG
+                    AttesaDatiInventati(archivio: archivio) { RadiceView(archivio: archivio) }
+                    #else
                     RadiceView(archivio: archivio)
+                    #endif
                 case .failure:
                     ArchivioNonApertoView { apertura = Self.apriArchivio() }
                 }

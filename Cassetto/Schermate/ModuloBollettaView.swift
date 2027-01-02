@@ -1,13 +1,19 @@
 import SwiftUI
 
-/// Inserimento a mano di una Bolletta, oppure modifica di una esistente.
+/// Inserimento a mano di una Bolletta, modifica di una esistente o conferma dei dati di un elemento Da completare.
 struct ModuloBollettaView: View {
     private enum Campo: Hashable {
         case fornitore, importo(ModuloRata.ID), periodo, numero, note
     }
 
+    private enum Scopo {
+        case nuova
+        case modifica(Bolletta.ID)
+        case completa(DaCompletare)
+    }
+
     let archivio: Archivio
-    private let esistente: Bolletta.ID?
+    private let scopo: Scopo
 
     /// Com'era il modulo all'apertura, per sapere se c'è qualcosa da perdere.
     @State private var iniziale: ModuloBolletta
@@ -22,13 +28,25 @@ struct ModuloBollettaView: View {
     @State private var daConfermare: ModuloRata.ID?
     @State private var erroreDiSalvataggio = false
     @State private var confermaChiusura = false
+    @State private var originaleAperto: Originale?
     @FocusState private var campo: Campo?
     @Environment(\.dismiss) private var chiudi
 
-    init(archivio: Archivio, modifica esistente: Bolletta.ID? = nil) {
+    init(archivio: Archivio) {
+        self.init(archivio: archivio, scopo: .nuova, iniziale: ModuloBolletta())
+    }
+
+    init(archivio: Archivio, modifica id: Bolletta.ID) {
+        self.init(archivio: archivio, scopo: .modifica(id), iniziale: archivio.modulo(di: id) ?? ModuloBolletta())
+    }
+
+    init(archivio: Archivio, completa elemento: DaCompletare) {
+        self.init(archivio: archivio, scopo: .completa(elemento), iniziale: elemento.modulo)
+    }
+
+    private init(archivio: Archivio, scopo: Scopo, iniziale: ModuloBolletta) {
         self.archivio = archivio
-        self.esistente = esistente
-        let iniziale = esistente.flatMap { archivio.modulo(di: $0) } ?? ModuloBolletta()
+        self.scopo = scopo
         _iniziale = State(initialValue: iniziale)
         _modulo = State(initialValue: iniziale)
         _categoriaScelta = State(initialValue: iniziale.categoria != nil)
@@ -41,7 +59,15 @@ struct ModuloBollettaView: View {
             }
         }
         .interactiveDismissDisabled(modulo != iniziale)
+        .fullScreenCover(item: $originaleAperto) { originale in
+            OriginaleView(originale: originale, nome: modulo.fornitore)
+        }
         .alert("Bolletta non salvata", isPresented: $erroreDiSalvataggio) {
+            Button("OK") {}
+            if case .completa = scopo {
+                // Anche se i dati non si salvano, l'elemento e il suo Originale ci sono già.
+                Button("Esci senza salvare i dati", role: .destructive) { chiudi() }
+            }
         } message: {
             Text("I dati che hai scritto sono ancora qui. Riprova.")
         }
@@ -60,6 +86,9 @@ struct ModuloBollettaView: View {
     private func campi(_ scorrimento: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if case .completa(let elemento) = scopo, let originale = elemento.originale {
+                    documento(originale)
+                }
                 fornitore.id(Campo.fornitore)
                 rate
                 Toggle(isOn: $modulo.addebitoAutomatico) {
@@ -100,18 +129,16 @@ struct ModuloBollettaView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color.sfondo)
         .safeAreaInset(edge: .bottom) {
-            Button(esistente == nil ? "Salva bolletta" : "Salva modifiche") { salva(scorrimento) }
+            Button(azione) { salva(scorrimento) }
                 .buttonStyle(StilePrincipale())
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
         }
-        .navigationTitle(esistente == nil ? "Nuova bolletta" : "Modifica bolletta")
+        .navigationTitle(titolo)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Annulla") {
-                    if modulo == iniziale { chiudi() } else { confermaChiusura = true }
-                }
+                Button(uscita) { esci() }
                 .confirmationDialog(
                     "Scartare i dati inseriti?", isPresented: $confermaChiusura, titleVisibility: .visible
                 ) {
@@ -124,6 +151,63 @@ struct ModuloBollettaView: View {
                 Button("Fine") { campo = nil }
             }
         }
+    }
+
+    private var titolo: String {
+        switch scopo {
+        case .nuova: "Nuova bolletta"
+        case .modifica: "Modifica bolletta"
+        case .completa: "Controlla i dati"
+        }
+    }
+
+    private var azione: String {
+        switch scopo {
+        case .nuova: "Salva bolletta"
+        case .modifica: "Salva modifiche"
+        case .completa: "Conferma bolletta"
+        }
+    }
+
+    private var uscita: String {
+        if case .completa = scopo { "Più tardi" } else { "Annulla" }
+    }
+
+    private func esci() {
+        if modulo == iniziale {
+            chiudi()
+        } else if case .completa(let elemento) = scopo {
+            do {
+                try archivio.completaPiuTardi(elemento.id, con: modulo)
+                chiudi()
+            } catch {
+                erroreDiSalvataggio = true
+            }
+        } else {
+            confermaChiusura = true
+        }
+    }
+
+    /// L'Originale da tenere sott'occhio mentre si scrivono i dati.
+    private func documento(_ originale: Originale) -> some View {
+        Button {
+            campo = nil
+            originaleAperto = originale
+        } label: {
+            HStack(spacing: 16) {
+                MiniaturaView(originale: originale, larghezza: 84, altezza: 112)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Il documento è già al sicuro. Conferma i dati ora o più tardi.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.testoSecondario)
+                    Text("Apri il documento").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accento)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private var fornitore: some View {
@@ -209,7 +293,8 @@ struct ModuloBollettaView: View {
     }
 
     private func pagata(_ id: ModuloRata.ID) -> Bool {
-        esistente.flatMap(archivio.bolletta)?.rate.first { $0.id == id }?.pagataIl != nil
+        guard case .modifica(let bolletta) = scopo else { return false }
+        return archivio.bolletta(bolletta)?.rate.first { $0.id == id }?.pagataIl != nil
     }
 
     private func togli(_ id: ModuloRata.ID) {
@@ -303,7 +388,10 @@ struct ModuloBollettaView: View {
         _ nome: String, problema: ModuloNonValido.Problema? = nil, @ViewBuilder contenuto: () -> some View
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            titolo(nome).accessibilityHidden(true)
+            Text(nome)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.testoSecondario)
+                .accessibilityHidden(true)
             contenuto()
                 .font(.body.weight(.semibold))
                 .padding(.horizontal, 14)
@@ -322,16 +410,12 @@ struct ModuloBollettaView: View {
         }
     }
 
-    private func titolo(_ testo: String) -> some View {
-        Text(testo).font(.footnote.weight(.semibold)).foregroundStyle(Color.testoSecondario)
-    }
-
     private func salva(_ scorrimento: ScrollViewProxy) {
         do {
-            if let esistente {
-                try archivio.modifica(esistente, con: modulo)
-            } else {
-                try archivio.salva(modulo)
+            switch scopo {
+            case .nuova: try archivio.salva(modulo)
+            case .modifica(let id): try archivio.modifica(id, con: modulo)
+            case .completa(let elemento): try archivio.conferma(elemento.id, con: modulo)
             }
             chiudi()
         } catch let errore as ModuloNonValido {

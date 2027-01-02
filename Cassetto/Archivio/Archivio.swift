@@ -9,9 +9,12 @@ final class Archivio {
     /// Il giorno corrente. Va aggiornato con `aggiornaOggi()` quando l'app torna in primo piano o cambia il giorno.
     private(set) var oggi: Giorno
     private var bollette: [Bolletta] = []
+    /// Gli elementi con i dati ancora da confermare, dall'ultimo aggiunto.
+    private(set) var daCompletare: [DaCompletare] = []
     private var fornitori: [FornitoreNoto] = []
 
     @ObservationIgnored private let contesto: ModelContext
+    @ObservationIgnored private let originali: CartellaOriginali
     @ObservationIgnored private let calendario: Calendar
     @ObservationIgnored private let adesso: () -> Date
 
@@ -22,7 +25,7 @@ final class Archivio {
         adesso: @escaping () -> Date = { Date() }
     ) throws {
         try FileManager.default.createDirectory(at: memoria, withIntermediateDirectories: true)
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let contenitore = try ModelContainer(
             for: schema,
             migrationPlan: PianoDiMigrazione.self,
@@ -30,9 +33,13 @@ final class Archivio {
         )
         contesto = ModelContext(contenitore)
         contesto.autosaveEnabled = false
+        originali = try CartellaOriginali(in: memoria)
         self.calendario = calendario
         self.adesso = adesso
         oggi = Giorno(adesso(), in: calendario)
+        // Anche gli elementi eliminati, finché sono nel database, conservano il loro Originale.
+        let tutti = try contesto.fetch(FetchDescriptor<ElementoSalvato>())
+        originali.eliminaOrfani(tranne: Set(tutti.compactMap(\.originale)))
         mostra(try elementi())
     }
 
@@ -63,16 +70,56 @@ final class Archivio {
         let dati = try DatiBolletta(modulo)
         let id = UUID()
         try scrivi {
-            let elemento = ElementoSalvato(id: id, tipo: .bolletta, modificatoIl: adesso())
+            let elemento = ElementoSalvato(id: id, tipo: .bolletta, aggiuntoIl: adesso())
             contesto.insert(elemento)
             try applica(dati, a: elemento)
         }
         return id
     }
 
-    /// I dati attuali di una Bolletta, pronti da correggere e ripassare a `modifica`.
+    /// Aggiunge un PDF o un'immagine come elemento Da completare. L'Originale resta byte per byte com'era.
+    /// Se il file non è utilizzabile lancia `OriginaleNonValido` e non aggiunge nulla.
+    @discardableResult
+    func aggiungi(_ file: Data) async throws -> DaCompletare.ID {
+        let id = UUID()
+        try aggiungi(id, da: try await originali.conserva(file, per: id))
+        return id
+    }
+
+    /// Aggiunge una scansione, anche di più pagine, come elemento Da completare con un solo PDF.
+    @discardableResult
+    func aggiungi(_ scansione: Scansione) async throws -> DaCompletare.ID {
+        let id = UUID()
+        try aggiungi(id, da: try await originali.conserva(scansione, per: id))
+        return id
+    }
+
+    /// Conserva i dati scritti finora, senza controllarli. L'elemento resta Da completare.
+    func completaPiuTardi(_ id: DaCompletare.ID, con modulo: ModuloBolletta) throws {
+        try scrivi {
+            let elemento = try elemento(id, daCompletare: true)
+            elemento.datiProvvisori = try JSONEncoder().encode(DatiProvvisori(modulo))
+            elemento.modificatoIl = adesso()
+        }
+    }
+
+    /// La persona conferma i dati: l'elemento diventa una Bolletta a tutti gli effetti.
+    /// Se il modulo non supera i controlli lancia `ModuloNonValido` e l'elemento resta Da completare.
+    func conferma(_ id: DaCompletare.ID, con modulo: ModuloBolletta) throws {
+        let dati = try DatiBolletta(modulo)
+        try scrivi {
+            let elemento = try elemento(id, daCompletare: true)
+            try applica(dati, a: elemento)
+            elemento.daCompletare = false
+            elemento.datiProvvisori = nil
+            elemento.modificatoIl = adesso()
+        }
+    }
+
+    /// I dati attuali di una Bolletta, pronti da correggere e ripassare a `modifica`;
+    /// oppure quelli di un elemento Da completare, da ripassare a `conferma` o `completaPiuTardi`.
     func modulo(di id: Bolletta.ID) -> ModuloBolletta? {
-        bolletta(id).map(ModuloBolletta.init)
+        bolletta(id).map(ModuloBolletta.init) ?? daCompletare.first { $0.id == id }?.modulo
     }
 
     /// Sostituisce i dati di una Bolletta. Le Rate ancora nel modulo conservano identificativo e pagamento,
@@ -80,9 +127,7 @@ final class Archivio {
     func modifica(_ id: Bolletta.ID, con modulo: ModuloBolletta) throws {
         let dati = try DatiBolletta(modulo)
         try scrivi {
-            guard let elemento = try elementi().first(where: { $0.id == id }) else {
-                throw ElementoInesistente()
-            }
+            let elemento = try elemento(id, daCompletare: false)
             try applica(dati, a: elemento)
             elemento.modificatoIl = adesso()
         }
@@ -119,6 +164,22 @@ final class Archivio {
     /// L'ultima Categoria scelta per questo Fornitore.
     func categoriaProposta(perFornitore nome: String) -> Categoria? {
         fornitori.first { $0.nome.confrontabile == nome.confrontabile }?.categoria
+    }
+
+    /// Il file c'è già: se il database non si salva va tolto, così non resta senza elemento.
+    private func aggiungi(_ id: UUID, da originale: Originale) throws {
+        do {
+            try scrivi {
+                let elemento = ElementoSalvato(id: id, tipo: .bolletta, aggiuntoIl: adesso())
+                contesto.insert(elemento)
+                elemento.daCompletare = true
+                elemento.originale = originale.file.lastPathComponent
+                elemento.pagineOriginale = originale.pagine
+            }
+        } catch {
+            originali.elimina(originale)
+            throw error
+        }
     }
 
     private func applica(_ dati: DatiBolletta, a elemento: ElementoSalvato) throws {
@@ -213,7 +274,18 @@ final class Archivio {
     }
 
     private func mostra(_ elementi: [ElementoSalvato]) {
-        bollette = elementi.filter { $0.tipo == TipoElemento.bolletta.rawValue }.map(Bolletta.init)
+        let salvate = elementi.filter { $0.tipo == TipoElemento.bolletta.rawValue }
+        bollette = salvate.filter { !$0.daCompletare }.map { Bolletta($0, originale: originale(di: $0)) }
+        daCompletare = salvate.filter(\.daCompletare)
+            .sorted { ($1.arrivo, $1.id.uuidString) < ($0.arrivo, $0.id.uuidString) }
+            .map { salvato in
+                DaCompletare(
+                    id: salvato.id,
+                    modulo: ModuloBolletta(provvisorio: salvato.datiProvvisori),
+                    originale: originale(di: salvato),
+                    aggiuntoIl: Giorno(salvato.arrivo, in: calendario)
+                )
+            }
 
         var visti: Set<UUID> = []
         fornitori = elementi
@@ -221,6 +293,17 @@ final class Archivio {
             .filter { visti.insert($0.id).inserted }
             .map { FornitoreNoto(nome: $0.nome, categoria: $0.categoria.flatMap(Categoria.init)) }
             .sorted { $0.nome.confrontabile < $1.nome.confrontabile }
+    }
+
+    private func originale(di elemento: ElementoSalvato) -> Originale? {
+        elemento.originale.map { originali.originale(chiamato: $0, pagine: elemento.pagineOriginale ?? 1) }
+    }
+
+    private func elemento(_ id: UUID, daCompletare: Bool) throws -> ElementoSalvato {
+        guard let elemento = try elementi().first(where: { $0.id == id && $0.daCompletare == daCompletare }) else {
+            throw ElementoInesistente()
+        }
+        return elemento
     }
 
     private func elementi() throws -> [ElementoSalvato] {
@@ -248,6 +331,12 @@ private extension String {
 }
 
 private extension ModuloBolletta {
+    /// Il modulo lasciato a metà; vuoto se non è ancora stato scritto nulla.
+    init(provvisorio dati: Data?) {
+        let scritti = dati.flatMap { try? JSONDecoder().decode(DatiProvvisori.self, from: $0) }
+        self = scritti.map(ModuloBolletta.init) ?? ModuloBolletta()
+    }
+
     init(_ bolletta: Bolletta) {
         self.init(
             fornitore: bolletta.fornitore,
@@ -273,8 +362,13 @@ private extension ModuloRata {
     }
 }
 
+private extension ElementoSalvato {
+    /// Gli elementi Da completare hanno sempre `aggiuntoIl`: il campo è nato con loro.
+    var arrivo: Date { aggiuntoIl ?? modificatoIl }
+}
+
 private extension Bolletta {
-    init(_ salvata: ElementoSalvato) {
+    init(_ salvata: ElementoSalvato, originale: Originale?) {
         self.init(
             id: salvata.id,
             fornitore: salvata.fornitore?.nome ?? "",
@@ -287,6 +381,7 @@ private extension Bolletta {
             rate: salvata.rate.map(Rata.init).sorted {
                 ($0.scadenza, $0.id.uuidString) < ($1.scadenza, $1.id.uuidString)
             },
+            originale: originale,
             modificataIl: salvata.modificatoIl
         )
     }

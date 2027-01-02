@@ -1,12 +1,12 @@
 #if DEBUG
-import Foundation
+import SwiftUI
 
 /// Archivio di esempio per gli screenshot della build. Esiste solo nelle build di debug del simulatore,
 /// va chiesto all'avvio con `-datiInventati` e vive in una cartella temporanea: non tocca mai i dati veri.
 @MainActor
 enum DatiInventati {
     enum Schermata: String {
-        case daPagare, archivio, dettaglio, pagamento, modulo, rate
+        case daPagare, archivio, dettaglio, pagamento, modulo, rate, aggiungi, conferma, originale
     }
 
     static var richiesti: Bool {
@@ -36,11 +36,6 @@ enum DatiInventati {
             periodo: "Novembre e dicembre 2026", numero: "EV-0042", note: "Lettura del contatore già inviata."
         ))
         try archivio.salva(ModuloBolletta(
-            fornitore: "Condominio",
-            rate: [1, 4, 7].map { ModuloRata(importo: "120", scadenza: Giorno(2027, $0, 15)) },
-            categoria: .casa
-        ))
-        try archivio.salva(ModuloBolletta(
             fornitore: "Fibra Casa", rate: [ModuloRata(importo: "29,90", scadenza: Giorno(2027, 1, 20))],
             addebitoAutomatico: true, categoria: .casa
         ))
@@ -62,6 +57,40 @@ enum DatiInventati {
             try archivio.registra(Pagamento(data: Giorno(2026, 11, 10), metodo: .bonifico), per: rata.id)
         }
         return archivio
+    }
+
+    /// Gli elementi nati da un documento. Si aggiungono a parte perché scrivere i file richiede tempo.
+    static func aggiungiOriginali(a archivio: Archivio) async throws {
+        let condominio = try await archivio.aggiungi(DocumentiInventati.pdf(pagine: 2))
+        try archivio.conferma(condominio, con: ModuloBolletta(
+            fornitore: "Condominio",
+            rate: [1, 4, 7].map { ModuloRata(importo: "120", scadenza: Giorno(2027, $0, 15)) },
+            categoria: .casa
+        ))
+        try await archivio.aggiungi(Scansione(pagine: 2) { DocumentiInventati.pagina($0 + 1) })
+    }
+}
+
+/// Mostra l'app solo quando i dati inventati ci sono tutti, così nulla si sposta mentre un test tocca lo schermo.
+struct AttesaDatiInventati<Contenuto: View>: View {
+    let archivio: Archivio
+    @ViewBuilder let contenuto: Contenuto
+
+    @State private var pronti = !DatiInventati.richiesti
+
+    var body: some View {
+        if pronti {
+            contenuto
+        } else {
+            ProgressView().task {
+                do {
+                    try await DatiInventati.aggiungiOriginali(a: archivio)
+                    pronti = true
+                } catch {
+                    fatalError("Dati inventati non aggiunti: \(error)")
+                }
+            }
+        }
     }
 }
 #endif

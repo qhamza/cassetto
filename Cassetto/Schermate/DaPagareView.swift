@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DaPagareView: View {
     let archivio: Archivio
+    let completa: (DaCompletare) -> Void
     let segnaPagata: (DaPagare.Riga) -> Void
 
     @Environment(\.dynamicTypeSize) private var dimensione
@@ -11,6 +12,7 @@ struct DaPagareView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 intestazione(totale: daPagare.totale)
+                if !archivio.daCompletare.isEmpty { avvisoDaCompletare(archivio.daCompletare) }
                 ForEach(daPagare.gruppi) { gruppo in
                     sezione(gruppo)
                 }
@@ -49,6 +51,33 @@ struct DaPagareView: View {
         }
     }
 
+    /// Con un solo elemento si va dritti alla conferma, altrimenti si sceglie dall'elenco.
+    @ViewBuilder
+    private func avvisoDaCompletare(_ elementi: [DaCompletare]) -> some View {
+        if elementi.count == 1 {
+            Button { completa(elementi[0]) } label: { etichettaAvviso("1 bolletta da completare") }
+                .buttonStyle(.plain)
+        } else {
+            NavigationLink(value: Destinazione.daCompletare) {
+                etichettaAvviso("\(elementi.count) bollette da completare")
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func etichettaAvviso(_ testo: String) -> some View {
+        HStack {
+            Text(testo).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 44)
+        .background(Color.accentoTenue, in: .rect(cornerRadius: 14))
+        .contentShape(.rect)
+    }
+
     private func sezione(_ gruppo: DaPagare.Gruppo) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(gruppo.urgenza.titolo)
@@ -76,7 +105,7 @@ private struct RigaView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            NavigationLink(value: riga.bolletta) {
+            NavigationLink(value: Destinazione.bolletta(riga.bolletta)) {
                 HStack(spacing: 12) {
                     if !dimensione.isAccessibilitySize { data }
                     dettagli

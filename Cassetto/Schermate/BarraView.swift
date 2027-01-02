@@ -32,7 +32,7 @@ struct BarraView: View {
                     .shadow(color: .accento.opacity(0.35), radius: 12, y: 6)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Aggiungi una bolletta")
+            .accessibilityLabel("Aggiungi")
             .accessibilityShowsLargeContentViewer {
                 Label("Aggiungi", systemImage: "plus")
             }

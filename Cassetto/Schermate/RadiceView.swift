@@ -20,6 +20,12 @@ enum Scheda: CaseIterable {
     }
 }
 
+/// Le schermate che si aprono sopra una scheda.
+enum Destinazione: Hashable {
+    case bolletta(Bolletta.ID)
+    case daCompletare
+}
+
 /// L'ultimo pagamento registrato, finché si può annullare con un tocco.
 private struct PagamentoRecente: Equatable {
     let rata: Rata.ID
@@ -31,8 +37,9 @@ struct RadiceView: View {
     let archivio: Archivio
 
     @State private var scheda = Scheda.daPagare
-    @State private var percorso: [Bolletta.ID] = []
+    @State private var percorso: [Destinazione] = []
     @State private var aggiungi = false
+    @State private var inConferma: DaCompletare?
     @State private var recente: PagamentoRecente?
     @State private var erroreDiSalvataggio = false
     @Environment(\.scenePhase) private var fase
@@ -52,12 +59,18 @@ struct RadiceView: View {
                 }
                 .navigationTitle(scheda.titolo)
                 .toolbarVisibility(.hidden, for: .navigationBar)
-                .navigationDestination(for: Bolletta.ID.self) { id in
-                    DettaglioView(archivio: archivio, id: id)
+                .navigationDestination(for: Destinazione.self) { destinazione in
+                    switch destinazione {
+                    case .bolletta(let id): DettaglioView(archivio: archivio, id: id)
+                    case .daCompletare: DaCompletareView(archivio: archivio) { inConferma = $0 }
+                    }
                 }
         }
         .sheet(isPresented: $aggiungi) {
-            ModuloBollettaView(archivio: archivio)
+            AggiungiView(archivio: archivio)
+        }
+        .sheet(item: $inConferma) { elemento in
+            ModuloBollettaView(archivio: archivio, completa: elemento)
         }
         .alert("Modifica non salvata", isPresented: $erroreDiSalvataggio) {
         } message: {
@@ -88,9 +101,9 @@ struct RadiceView: View {
     private var contenuto: some View {
         switch scheda {
         case .daPagare:
-            DaPagareView(archivio: archivio) { segnaPagata($0) }
+            DaPagareView(archivio: archivio, completa: { inConferma = $0 }, segnaPagata: { segnaPagata($0) })
         case .archivio:
-            ArchivioView(archivio: archivio)
+            ArchivioView(archivio: archivio) { inConferma = $0 }
         case .cerca:
             ContentUnavailableView(
                 "Cerca", systemImage: Scheda.cerca.simbolo,
@@ -148,9 +161,11 @@ struct RadiceView: View {
         switch DatiInventati.schermata {
         case .daPagare: break
         case .archivio: scheda = .archivio
-        case .dettaglio, .rate, .pagamento:
-            percorso = archivio.daPagare.gruppi.flatMap(\.righe).filter { $0.totaleRate > 1 }.prefix(1).map(\.bolletta)
-        case .modulo: aggiungi = true
+        case .dettaglio, .rate, .pagamento, .originale:
+            percorso = archivio.daPagare.gruppi.flatMap(\.righe).filter { $0.totaleRate > 1 }.prefix(1)
+                .map { .bolletta($0.bolletta) }
+        case .aggiungi, .modulo: aggiungi = true
+        case .conferma: inConferma = archivio.daCompletare.first
         }
     }
     #endif
