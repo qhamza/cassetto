@@ -38,11 +38,21 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  CassettoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [CassettoUITests]
+    dependencies:
+      - target: Cassetto
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Cassetto:
     build:
       targets:
         Cassetto: all
         CassettoTests: [test]
+        CassettoUITests: [test]
     test:
-      targets: [CassettoTests]
+      targets: [CassettoTests, CassettoUITests]

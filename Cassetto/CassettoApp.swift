@@ -25,6 +25,10 @@ struct CassettoApp: App {
         Result {
             #if DEBUG
             if DatiInventati.richiesti { return try DatiInventati.archivio() }
+            // I test dell'interfaccia partono da un Archivio vuoto e lo ritrovano riaprendo l'app.
+            if let prova = UserDefaults.standard.string(forKey: "archivioDiProva") {
+                return try Archivio(memoria: .temporaryDirectory.appending(path: "prova-\(prova)"))
+            }
             #endif
             return try Archivio(memoria: .applicationSupportDirectory.appending(path: "Archivio"))
         }
