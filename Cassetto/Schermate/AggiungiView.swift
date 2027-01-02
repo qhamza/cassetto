@@ -9,17 +9,27 @@ struct AggiungiView: View {
         case conferma(DaCompletare)
     }
 
+    fileprivate enum Attivita {
+        /// Si può annullare: con iCloud lento può durare molto.
+        case lettura
+        case salvataggio
+    }
+
     let archivio: Archivio
 
     @State private var passo: Passo
-    @State private var inCorso = false
+    @State private var attivita: Attivita?
+    @State private var lettura: Task<Void, Never>?
     @State private var scanner = false
     @State private var esitoScansione: Result<Scansione, any Error>?
+    /// Esiste solo in memoria: resta qui finché non è salvata o la persona non la scarta.
+    @State private var scansioneNonSalvata: Scansione?
     @State private var libreria = false
     @State private var foto: PhotosPickerItem?
     @State private var selettoreFile = false
     @State private var fotocameraNegata = false
-    /// Perché il documento non è stato aggiunto.
+    /// Perché il documento non è stato aggiunto. È scritto nel foglio e non in un avviso di sistema,
+    /// che andrebbe perso se il selettore si sta ancora chiudendo.
     @State private var problema: String?
     @Environment(\.dismiss) private var chiudi
     @Environment(\.openURL) private var apri
@@ -35,7 +45,7 @@ struct AggiungiView: View {
     }
 
     var body: some View {
-        conAvvisi
+        conAvviso
             .presentationDetents(altezze)
             .fullScreenCover(isPresented: $scanner, onDismiss: scansioneFinita) {
                 ScansioneView { esito in
@@ -53,7 +63,7 @@ struct AggiungiView: View {
             .fileImporter(isPresented: $selettoreFile, allowedContentTypes: [.pdf, .image]) { fileScelto($0) }
     }
 
-    private var conAvvisi: some View {
+    private var conAvviso: some View {
         contenuto
             .alert("Fotocamera non attiva", isPresented: $fotocameraNegata) {
                 Button("Apri Impostazioni") {
@@ -65,15 +75,6 @@ struct AggiungiView: View {
                     "Per scansionare, attiva Fotocamera nelle impostazioni di Cassetto. "
                         + "Intanto puoi scegliere una foto o importare un file."
                 )
-            }
-            .alert(
-                "Documento non aggiunto",
-                isPresented: Binding { problema != nil } set: { if !$0 { problema = nil } },
-                presenting: problema
-            ) { _ in
-                Button("OK") {}
-            } message: {
-                Text($0)
             }
     }
 
@@ -95,39 +96,85 @@ struct AggiungiView: View {
     private var scelta: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Aggiungi").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button { chiudi() } label: {
-                        Image(systemName: "xmark")
-                            .fontWeight(.semibold)
-                            .frame(width: 44, height: 44)
-                            .background(Color.sfondo, in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Chiudi")
-                }
-                pulsanteScansiona
-                strada("Scegli una foto", "Dalla libreria", simbolo: "photo", azione: scegliFoto)
-                strada("Importa un file", "PDF o immagine", simbolo: "doc", azione: scegliFile)
-                strada("Inserisci a mano", "Una bolletta senza documento", simbolo: "pencil") {
-                    withAnimation { passo = .aMano }
+                if let scansione = scansioneNonSalvata {
+                    nonSalvata(scansione)
+                } else {
+                    strade
                 }
             }
             .padding(20)
         }
         .background(.white)
         .foregroundStyle(Color.testo)
-        .disabled(inCorso)
-        .interactiveDismissDisabled(inCorso)
+        .disabled(attivita != nil)
+        .interactiveDismissDisabled(attivita != nil || scansioneNonSalvata != nil)
         .overlay {
-            if inCorso {
-                ProgressView("Salvo il documento…")
-                    .padding(24)
-                    .background(.white, in: .rect(cornerRadius: 18))
-                    .shadow(color: .testo.opacity(0.16), radius: 12, y: 6)
+            if let attivita { attesa(attivita) }
+        }
+    }
+
+    private func attesa(_ attivita: Attivita) -> some View {
+        VStack(spacing: 12) {
+            ProgressView(attivita.testo)
+            if attivita == .lettura {
+                Button("Annulla", action: annullaLettura)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.accento)
+                    .frame(minWidth: 88, minHeight: 44)
             }
         }
+        .padding(24)
+        .background(.white, in: .rect(cornerRadius: 18))
+        .shadow(color: .testo.opacity(0.16), radius: 12, y: 6)
+    }
+
+    @ViewBuilder
+    private var strade: some View {
+        HStack {
+            Text("Aggiungi").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { chiudi() } label: {
+                Image(systemName: "xmark")
+                    .fontWeight(.semibold)
+                    .frame(width: 44, height: 44)
+                    .background(Color.sfondo, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Chiudi")
+        }
+        if let problema { riquadro("Documento non aggiunto", problema) }
+        pulsanteScansiona
+        strada("Scegli una foto", "Dalla libreria", simbolo: "photo", azione: scegliFoto)
+        strada("Importa un file", "PDF o immagine", simbolo: "doc", azione: scegliFile)
+        strada("Inserisci a mano", "Una bolletta senza documento", simbolo: "pencil") {
+            withAnimation { passo = .aMano }
+        }
+    }
+
+    /// Finché la scansione non è al sicuro si può solo riprovare o scartarla, così non si perde per sbaglio.
+    @ViewBuilder
+    private func nonSalvata(_ scansione: Scansione) -> some View {
+        riquadro(
+            "Scansione non salvata", "Le pagine sono ancora qui. Controlla di avere spazio libero, poi riprova."
+        )
+        Button("Riprova") { salva(scansione) }.buttonStyle(StilePrincipale())
+        Button("Scarta") { scansioneNonSalvata = nil }
+            .foregroundStyle(Color.scaduto)
+            .frame(maxWidth: .infinity, minHeight: 44)
+    }
+
+    private func riquadro(_ titolo: String, _ testo: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titolo).fontWeight(.semibold)
+                Text(testo).font(.subheadline)
+            }
+        }
+        .foregroundStyle(Color.scaduto)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.scaduto, lineWidth: 1.5) }
     }
 
     private var pulsanteScansiona: some View {
@@ -183,20 +230,23 @@ struct AggiungiView: View {
             return scansioneFinita()
         }
         #endif
+        problema = nil
         Task {
             switch await Fotocamera.verifica() {
             case .pronta: scanner = true
             case .negata: fotocameraNegata = true
-            case .assente: problema = "Questo dispositivo non può scansionare. Scegli una foto o importa un file."
+            case .assente: segnala("Questo dispositivo non può scansionare. Scegli una foto o importa un file.")
             }
         }
     }
 
-    /// Si aspetta che lo scanner sia chiuso: un avviso mostrato prima andrebbe perso.
     private func scansioneFinita() {
         guard let esito = esitoScansione else { return }
         esitoScansione = nil
-        aggiungi { try await archivio.aggiungi(esito.get()) }
+        switch esito {
+        case .success(let scansione): salva(scansione)
+        case .failure: segnala("La scansione si è interrotta. Riprova.")
+        }
     }
 
     private func scegliFoto() {
@@ -207,11 +257,11 @@ struct AggiungiView: View {
         guard let scelta = foto else { return }
         // Così si può riscegliere la stessa foto.
         foto = nil
-        aggiungi {
+        importa {
             guard let dati = try await scelta.loadTransferable(type: Data.self) else {
                 throw OriginaleNonValido.illeggibile
             }
-            return try await archivio.aggiungi(dati)
+            return dati
         }
     }
 
@@ -223,19 +273,29 @@ struct AggiungiView: View {
     }
 
     private func fileScelto(_ esito: Result<URL, any Error>) {
-        aggiungi { try await archivio.aggiungi(Self.leggi(esito.get())) }
+        importa { try await Self.leggi(esito.get()) }
     }
 
     /// Un file scelto in File è fuori dall'app: si può leggere solo tra questi due avvisi al sistema,
     /// e il coordinatore lo scarica se è ancora su un servizio remoto.
     @concurrent
     private static func leggi(_ file: URL) async throws -> Data {
+        // `cancel()` si può chiamare da qualsiasi thread: è fatto per interrompere un'attesa in corso altrove.
+        nonisolated(unsafe) let coordinatore = NSFileCoordinator()
+        return try await withTaskCancellationHandler {
+            try leggi(file, con: coordinatore)
+        } onCancel: {
+            coordinatore.cancel()
+        }
+    }
+
+    private nonisolated static func leggi(_ file: URL, con coordinatore: NSFileCoordinator) throws -> Data {
         let protetto = file.startAccessingSecurityScopedResource()
         defer { if protetto { file.stopAccessingSecurityScopedResource() } }
 
         var errore: NSError?
         var lettura: Result<Data, any Error>?
-        NSFileCoordinator().coordinate(readingItemAt: file, error: &errore) { url in
+        coordinatore.coordinate(readingItemAt: file, error: &errore) { url in
             lettura = Result { try Data(contentsOf: url) }
         }
         if let errore { throw errore }
@@ -243,20 +303,99 @@ struct AggiungiView: View {
         return try lettura.get()
     }
 
-    private func aggiungi(_ salva: @escaping @MainActor () async throws -> DaCompletare.ID) {
-        inCorso = true
-        Task {
-            defer { inCorso = false }
+    // MARK: Salvataggio
+
+    private func importa(_ leggi: @escaping @MainActor () async throws -> Data) {
+        problema = nil
+        attivita = .lettura
+        annuncia(Attivita.lettura.testo)
+        lettura = Task {
             do {
-                let id = try await salva()
-                if let elemento = archivio.daCompletare.first(where: { $0.id == id }) {
-                    withAnimation { passo = .conferma(elemento) }
-                }
-            } catch let errore as OriginaleNonValido {
-                problema = errore.messaggio
+                let dati = try await leggi()
+                // Da qui in poi non si annulla più: il pulsante sparisce nello stesso istante.
+                guard !Task.isCancelled else { return }
+                try await concludi { try await archivio.aggiungi(dati) }
             } catch {
-                problema = "Non sono riuscito a leggere o salvare il documento. Riprova."
+                // Chi ha annullato può già aver scelto altro.
+                guard !Task.isCancelled else { return }
+                attivita = nil
+                segnala(
+                    (error as? OriginaleNonValido)?.messaggio
+                        ?? "Non sono riuscito a leggere o salvare il documento. Riprova."
+                )
             }
         }
+    }
+
+    private func annullaLettura() {
+        lettura?.cancel()
+        attivita = nil
+    }
+
+    private func salva(_ scansione: Scansione) {
+        problema = nil
+        Task {
+            do {
+                try await concludi { try await archivio.aggiungi(scansione) }
+                scansioneNonSalvata = nil
+            } catch {
+                attivita = nil
+                scansioneNonSalvata = scansione
+                annuncia("Scansione non salvata. Puoi riprovare.")
+            }
+        }
+    }
+
+    /// Salva e passa alla conferma dei dati, anche se intanto la persona esce dall'app.
+    private func concludi(_ salva: @MainActor () async throws -> DaCompletare.ID) async throws {
+        attivita = .salvataggio
+        annuncia(Attivita.salvataggio.testo)
+        let tempo = TempoInBackground()
+        defer { tempo.fine() }
+        let id = try await salva()
+        attivita = nil
+        if let elemento = archivio.daCompletare.first(where: { $0.id == id }) {
+            withAnimation { passo = .conferma(elemento) }
+            annuncia("Documento salvato. Controlla i dati.")
+        }
+    }
+
+    private func segnala(_ testo: String) {
+        problema = testo
+        annuncia("Documento non aggiunto. \(testo)")
+    }
+
+    private func annuncia(_ testo: String) {
+        var annuncio = AttributedString(testo)
+        // Altrimenti VoiceOver lo interrompe per leggere la schermata che cambia.
+        annuncio.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(annuncio).post()
+    }
+}
+
+private extension AggiungiView.Attivita {
+    var testo: String {
+        switch self {
+        case .lettura: "Leggo il documento…"
+        case .salvataggio: "Salvo il documento…"
+        }
+    }
+}
+
+/// Chiede a iOS qualche secondo in più per finire un salvataggio quando l'app non è più in primo piano.
+@MainActor
+private final class TempoInBackground {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask(withName: "Salvataggio") { [weak self] in
+            self?.fine()
+        }
+    }
+
+    func fine() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }

@@ -39,7 +39,7 @@ final class Archivio {
         oggi = Giorno(adesso(), in: calendario)
         // Anche gli elementi eliminati, finché sono nel database, conservano il loro Originale.
         let tutti = try contesto.fetch(FetchDescriptor<ElementoSalvato>())
-        originali.eliminaOrfani(tranne: Set(tutti.compactMap(\.originale)))
+        originali.riordina(conservando: Set(tutti.compactMap(\.originale)))
         mostra(try elementi())
     }
 

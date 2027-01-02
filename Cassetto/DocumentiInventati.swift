@@ -49,19 +49,32 @@ enum DocumentiInventati {
 /// non ha o non sa comandare. Da lì in poi il codice è quello vero.
 @MainActor
 enum ArriviDiProva {
+    /// Con `-scansioneGuasta YES` il primo salvataggio della scansione non riesce.
+    private static var guasta = UserDefaults.standard.bool(forKey: "scansioneGuasta")
+
     /// Con `-scansioneDiProva <pagine>`.
     static var scansione: Scansione? {
         let pagine = UserDefaults.standard.integer(forKey: "scansioneDiProva")
         guard pagine > 0 else { return nil }
-        return Scansione(pagine: pagine) { DocumentiInventati.pagina($0 + 1) }
+        return Scansione(pagine: pagine) { indice in
+            if guasta {
+                guasta = false
+                return UIImage()
+            }
+            return DocumentiInventati.pagina(indice + 1)
+        }
     }
 
-    /// Con `-fileDiProva pdf` oppure `-fileDiProva testo`.
+    /// Con `-fileDiProva pdf`, `-fileDiProva png` oppure `-fileDiProva testo`.
     static var file: URL? {
         guard let tipo = UserDefaults.standard.string(forKey: "fileDiProva") else { return nil }
         let file = URL.temporaryDirectory.appending(path: "arrivo.\(tipo)")
-        let dati = tipo == "pdf" ? DocumentiInventati.pdf(pagine: 2) : Data("Solo testo".utf8)
-        try? dati.write(to: file)
+        let dati: Data? = switch tipo {
+        case "pdf": DocumentiInventati.pdf(pagine: 2)
+        case "png": DocumentiInventati.pagina(1).pngData()
+        default: Data("Solo testo".utf8)
+        }
+        try? dati?.write(to: file)
         return file
     }
 }

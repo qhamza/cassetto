@@ -87,6 +87,18 @@ final class PercorsiTests: XCTestCase {
         verifica(app.pulsante("Segna pagata"))
     }
 
+    func testUnaScansioneNonSalvataSiPuoRiprovare() {
+        let app = avvia([
+            "-archivioDiProva", UUID().uuidString, "-scansioneDiProva", "2", "-scansioneGuasta", "YES",
+        ])
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Scansiona"))
+        verifica(app.testo("Scansione non salvata"))
+        verifica(app.pulsante("Scarta"))
+        tocca(app.pulsante("Riprova"))
+        verifica(app.pulsante("Conferma bolletta"))
+    }
+
     func testPiuElementiDaCompletareSiScelgonoDallElenco() {
         let app = avvia(["-archivioDiProva", UUID().uuidString, "-fileDiProva", "pdf"])
         for _ in 1...2 {
@@ -102,12 +114,35 @@ final class PercorsiTests: XCTestCase {
         verifica(app.pulsante("Conferma bolletta"))
     }
 
+    func testUnImmagineImportataSiApreATuttoSchermo() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString, "-fileDiProva", "png"])
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Importa un file"))
+        tocca(app.pulsante("Apri il documento"))
+        verifica(app.pulsante("Condividi"))
+        tocca(app.pulsante("Chiudi"))
+        verifica(app.pulsante("Conferma bolletta"))
+    }
+
+    /// Usa il selettore vero, con le foto di esempio del simulatore.
+    func testUnaFotoSiSceglieDallaLibreria() {
+        let app = avvia(["-archivioDiProva", UUID().uuidString])
+        tocca(app.pulsante("Aggiungi"))
+        tocca(app.pulsante("Scegli una foto"))
+        let foto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        XCTAssertTrue(foto.waitForExistence(timeout: 30), "Nessuna foto. \(schermata)")
+        // Il selettore è di un altro processo: XCTest può considerare le sue foto non toccabili.
+        foto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.pulsante("Conferma bolletta").waitForExistence(timeout: 30), schermata)
+        tocca(app.pulsante("Più tardi"))
+        verifica(app.pulsante("1 bolletta da completare"))
+    }
+
     func testUnFileNonSupportatoNonAggiungeNulla() {
         let app = avvia(["-archivioDiProva", UUID().uuidString, "-fileDiProva", "testo"])
         tocca(app.pulsante("Aggiungi"))
         tocca(app.pulsante("Importa un file"))
         verifica(app.testo("Puoi aggiungere solo PDF e immagini."))
-        tocca(app.pulsante("OK"))
         tocca(app.pulsante("Chiudi"))
         verifica(app.testo("Niente da pagare"))
         verificaAssente(app.pulsante("da completare"))

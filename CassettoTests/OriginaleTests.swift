@@ -1,7 +1,9 @@
 import Foundation
+import ImageIO
 import PDFKit
 import Testing
 import UIKit
+import UniformTypeIdentifiers
 @testable import Cassetto
 
 @MainActor
@@ -33,6 +35,34 @@ struct OriginaleTests {
             #expect(originale.formato == .immagine)
             #expect(originale.pagine == 1)
         }
+    }
+
+    @Test func unTIFFConservaTutteLePagine() async throws {
+        let dati = NSMutableData()
+        let tiff = try #require(CGImageDestinationCreateWithData(dati, UTType.tiff.identifier as CFString, 2, nil))
+        for numero in 1...2 {
+            CGImageDestinationAddImage(tiff, try #require(DocumentiInventati.pagina(numero).cgImage), nil)
+        }
+        try #require(CGImageDestinationFinalize(tiff))
+
+        let archivio = try prova.apri()
+        try await archivio.aggiungi(dati as Data)
+        let originale = try #require(archivio.daCompletare.first?.originale)
+        #expect(originale.formato == .immagine)
+        #expect(originale.pagine == 2)
+        #expect(try Data(contentsOf: originale.file) == dati as Data)
+    }
+
+    @Test func unImmagineArrivataAMetaNonSiAggiunge() async throws {
+        let archivio = try prova.apri()
+        let prima = try file
+        let pagina = DocumentiInventati.pagina(1)
+        for dati in [try #require(pagina.jpegData(compressionQuality: 0.8)), try #require(pagina.pngData())] {
+            let meta = Data(dati.prefix(dati.count / 2))
+            await #expect(throws: OriginaleNonValido.illeggibile) { try await archivio.aggiungi(meta) }
+        }
+        #expect(archivio.daCompletare.isEmpty)
+        #expect(try file == prima)
     }
 
     @Test func unaScansioneDiPiuPagineDiventaUnSoloPDF() async throws {
